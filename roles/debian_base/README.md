@@ -8,7 +8,20 @@ Applies a Debian baseline to freshly provisioned hosts: curated packages, DEB822
 archive and security sources, unattended-upgrades wiring, and common bootstrap
 settings.
 
-Targets Debian 12/13 only (`ansible_facts['distribution'] == 'debian'`).
+Targets Debian 12/13 only (`ansible_facts['distribution'] | lower == 'debian'`).
+
+## Example Playbook
+
+```yaml
+- name: Apply the Debian host baseline
+  hosts: debian_hosts
+  become: true
+  roles:
+    - role: ak1ra_lab.general.debian_base
+      vars:
+        debian_base_apt_repo_debian_backports_enabled: true
+        debian_base_unattended_upgrade_updates_enabled: true
+```
 
 ## What It Does
 

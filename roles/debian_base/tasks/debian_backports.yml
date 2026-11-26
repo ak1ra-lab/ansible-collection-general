@@ -1,5 +1,5 @@
 ---
-- name: manage the Debian backports APT preference
+- name: debian_backports | manage the Debian backports APT preference
   ak1ra_lab.general.apt_preference:
     path: /etc/apt/preferences.d/90debian-backports
     state: "{{ 'present' if debian_base_apt_repo_debian_backports_enabled | ansible.builtin.bool else 'absent' }}"

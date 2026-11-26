@@ -1,21 +1,18 @@
 ---
-- name: load tcp_bbr module
+- name: tcp_bbr | load tcp_bbr kernel module
+  when: debian_base_tcp_bbr_enabled | ansible.builtin.bool
   community.general.modprobe:
-    name: "{{ module }}"
+    name: tcp_bbr
     state: present
     persistent: present
-  loop:
-    - tcp_bbr
-  loop_control:
-    loop_var: module
 
-- name: enable tcp_bbr
+- name: tcp_bbr | configure congestion control sysctls
   ansible.posix.sysctl:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    state: present
+    name: "{{ entry.name }}"
+    value: "{{ entry.value }}"
+    state: "{{ 'present' if (debian_base_tcp_bbr_enabled | ansible.builtin.bool) else 'absent' }}"
     sysctl_file: "{{ _debian_base_sysctl_file }}"
-    reload: true
+    reload: "{{ debian_base_tcp_bbr_enabled | ansible.builtin.bool }}"
     ignoreerrors: true
   loop:
     # default 'pfifo_fast'
@@ -23,3 +20,5 @@
       value: fq
     - name: net.ipv4.tcp_congestion_control
       value: bbr
+  loop_control:
+    loop_var: entry

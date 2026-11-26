@@ -1,46 +1,62 @@
 ---
-- name: assert ansible_facts['distribution'] is debian
+- name: gather required host facts when not already gathered
+  when:
+    - ansible_facts['distribution'] is not defined or ansible_facts['distribution_major_version'] is not defined
+  ansible.builtin.setup: {}
+
+- name: assert ansible_facts['distribution'] is debian >= 12
   ansible.builtin.assert:
     that:
-      - (ansible_facts['distribution'] | lower) == 'debian'
-      - (ansible_facts['distribution_major_version'] | int) >= 12
-    fail_msg: "roles/debian_base currently only support Debian Linux"
+      - (ansible_facts.get('distribution', '') | lower) == 'debian'
+      - (ansible_facts.get('distribution_major_version', '0') | int) >= 12
+    fail_msg: "roles/debian_base currently only supports Debian >= 12"
 
 # The proxy and force-IPv4 settings must exist before the first apt network
 # operation, which is the python3-debian install inside debian.yml.
 - name: configure the APT client before using apt
-  ansible.builtin.include_tasks: apt-client.yml
+  ansible.builtin.include_tasks: apt_client.yml
 
-- name: include_tasks if os_family is debian
-  when:
-    - (ansible_facts['os_family'] | lower) == 'debian'
-    - (ansible_facts['distribution_major_version'] | int) >= 11
+- name: configure Debian APT repositories, upgrades, and baseline packages
   ansible.builtin.include_tasks: debian.yml
 
 # The module automatically uses visudo for validation if available
-- name: Grant group 'sudo' with NOPASSWD sudo access
+- name: grant group 'sudo' with NOPASSWD sudo access
   community.general.sudoers:
     name: sudo
     group: sudo
     commands: ALL
     runas: ALL
     nopassword: true
+    state: present
 
-- name: enable tcp_bbr
+- name: remove the role-owned sysctl drop-in when all sysctl features are disabled
   when:
-    - ansible_facts['kernel'] is ansible.builtin.version('4.9.0', '>=')
+    - not (debian_base_tcp_bbr_enabled | ansible.builtin.bool)
+    - not (debian_base_ip_forward_enabled | ansible.builtin.bool)
+    - not (debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool)
+  ansible.builtin.file:
+    path: "{{ _debian_base_sysctl_file }}"
+    state: absent
+
+- name: configure tcp_bbr
+  when:
     - (debian_base_tcp_bbr_enabled | ansible.builtin.bool)
+      or (debian_base_ip_forward_enabled | ansible.builtin.bool)
+      or (debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool)
+    - ansible_facts['kernel'] is ansible.builtin.version('4.9.0', '>=')
   ansible.builtin.include_tasks: tcp_bbr.yml
 
-- name: enable net.ipv4.ip_forward
+- name: configure net.ipv4.ip_forward
   when:
-    - (debian_base_ip_forward_enabled | ansible.builtin.bool)
+    - (debian_base_tcp_bbr_enabled | ansible.builtin.bool)
+      or (debian_base_ip_forward_enabled | ansible.builtin.bool)
+      or (debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool)
   ansible.posix.sysctl:
     name: net.ipv4.ip_forward
-    value: 1
-    state: present
+    value: "1"
+    state: "{{ 'present' if (debian_base_ip_forward_enabled | ansible.builtin.bool) else 'absent' }}"
     sysctl_file: "{{ _debian_base_sysctl_file }}"
-    reload: true
+    reload: "{{ debian_base_ip_forward_enabled | ansible.builtin.bool }}"
     ignoreerrors: true
 
 - name: write the role-owned sshd drop-in
@@ -55,7 +71,7 @@
     validate: /usr/sbin/sshd -t -f %s
   register: _debian_base_sshd_dropin
   notify:
-    - reload ssh
+    - debian_base | reload ssh
 
 - name: remove the role-owned sshd drop-in
   when:
@@ -65,7 +81,7 @@
     state: absent
   register: _debian_base_sshd_dropin_removed
   notify:
-    - reload ssh
+    - debian_base | reload ssh
 
 - name: validate the effective sshd configuration
   when: >-
@@ -77,14 +93,17 @@
       - -t
   changed_when: false
 
-- name: apply the custom sysctl entries
-  when: debian_base_custom_sysctl_conf_enabled
+- name: configure custom sysctl entries
+  when:
+    - (debian_base_tcp_bbr_enabled | ansible.builtin.bool)
+      or (debian_base_ip_forward_enabled | ansible.builtin.bool)
+      or (debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool)
   ansible.posix.sysctl:
     name: "{{ entry.name }}"
     value: "{{ entry.value }}"
-    state: present
+    state: "{{ 'present' if (debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool) else 'absent' }}"
     sysctl_file: "{{ _debian_base_sysctl_file }}"
-    reload: true
+    reload: "{{ debian_base_custom_sysctl_conf_enabled | ansible.builtin.bool }}"
     ignoreerrors: true
   loop: "{{ debian_base_custom_sysctl_conf_entries }}"
   loop_control:
@@ -94,5 +113,10 @@
   ansible.builtin.apt:
     name: qemu-guest-agent
     state: "{{ 'present' if _debian_base_qemu_guest_agent_present else 'absent' }}"
-  notify:
-    - ensure qemu-guest-agent enabled
+
+- name: ensure qemu-guest-agent service is enabled and started
+  when: _debian_base_qemu_guest_agent_present
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started
+    enabled: true

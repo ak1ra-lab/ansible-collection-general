@@ -1,3 +1,4 @@
+---
 argument_specs:
   main:
     short_description: Apply a Debian host baseline
@@ -6,8 +7,11 @@ argument_specs:
         BBR, IP forwarding, and QEMU guest agent settings.
     options:
       debian_base_apt_repo_debian_types:
-        description: Which types of packages to look for from a given source; either binary deb or source code deb-src.
+        description: Package types enabled for the Debian archive source.
         type: list
+        choices:
+          - deb
+          - deb-src
         default:
           - deb
         required: false
@@ -38,16 +42,19 @@ argument_specs:
         required: false
         elements: str
       debian_base_apt_repo_debian_security_types:
-        description: Which types of packages to look for from a given source; either binary deb or source code deb-src.
+        description: Package types enabled for the Debian security archive source.
         type: list
+        choices:
+          - deb
+          - deb-src
         default:
           - deb
         required: false
         elements: str
       debian_base_apt_repo_debian_security_uris:
-        description: 一般来说, 为了更及时地获得安全更新, 不推荐使用镜像站安全更新软件源, 因为镜像站往往有同步延迟. Encouraging the use of unofficial mirrors would add
-          extra complexity that is usually not needed and that can cause frustration if these mirrors are not kept up to date.
-          apt repo uris and mirrors.
+        description:
+          - Debian security archive APT repository URIs.
+          - Using official Debian security servers is recommended over mirrors to avoid sync lag for security updates.
         type: list
         default:
           - https://deb.debian.org/debian-security/
@@ -71,7 +78,7 @@ argument_specs:
         required: false
         elements: str
       debian_base_apt_repo_debian_backports_enabled:
-        description: 是否启用 debian-backports.
+        description: Enable the Debian backports suite and manage its APT pinning preference.
         type: bool
         default: false
         required: false
@@ -86,28 +93,28 @@ argument_specs:
         default: 500
         required: false
       debian_base_unattended_upgrade_updates_enabled:
-        description: The default setup auto-updates packages in the main and security archives, which means that only stable
-          and security updates are applied. 是否启用 ${distro_codename}-updates 自动更新.
+        description:
+          - Enable unattended upgrades for the C(${distro_codename}-updates) suite in addition to the default stable and security archives.
         type: bool
         default: false
         required: false
       debian_base_unattended_upgrade_backports_enabled:
-        description: 是否启用 ${distro_codename}-backports 自动更新.
+        description: Enable unattended upgrades for the C(${distro_codename}-backports) suite when backports is enabled.
         type: bool
         default: false
         required: false
       debian_base_unattended_upgrade_automatic_reboot_enabled:
-        description: 是否允许 unattended-upgrades 更新后自动重启.
+        description: Allow unattended-upgrades to reboot automatically when required after an upgrade.
         type: bool
         default: false
         required: false
       debian_base_unattended_upgrade_automatic_reboot_time:
-        description: systemctl cat apt-daily-upgrade.timer [Timer] OnCalendar=*-*-* 6:00 RandomizedDelaySec=60m Persistent=true.
+        description: Scheduled reboot time (C(HH:MM) or C(now)) used when O(debian_base_unattended_upgrade_automatic_reboot_enabled=true).
         type: str
         default: 02:00
         required: false
       debian_base_apt_force_ipv4_enabled:
-        description: 强制 apt 使用 IPv4.
+        description: Force APT to use IPv4 via C(Acquire::ForceIPv4).
         type: bool
         default: true
         required: false
@@ -128,12 +135,12 @@ argument_specs:
         default: ''
         required: false
       debian_base_tcp_bbr_enabled:
-        description: 是否开启 TCP BBR 拥塞控制算法.
+        description: Enable the TCP BBR congestion control algorithm and C(fq) queueing discipline.
         type: bool
         default: false
         required: false
       debian_base_ip_forward_enabled:
-        description: 是否设置 IPv4 ip_forward.
+        description: Enable IPv4 packet forwarding (C(net.ipv4.ip_forward=1)).
         type: bool
         default: false
         required: false
@@ -146,10 +153,10 @@ argument_specs:
         default: true
         required: false
       debian_base_custom_sshd_config_enabled:
-        description: 是否写入 role 自有的 sshd drop-in The entries are rendered, in order, into /etc/ssh/sshd_config.d/00-ansible-debian-base.conf.
-          The 00- prefix makes this file the first drop-in; OpenSSH keeps the first obtained value, so it wins among sshd_config.d
-          entries. Directives already present in /etc/ssh/sshd_config before the Include line still win and must be reconciled
-          manually. Verify the effective values with `sshd -T`.
+        description:
+          - Write the role-owned sshd drop-in at C(/etc/ssh/sshd_config.d/00-ansible-debian-base.conf).
+          - The C(00-) prefix makes this file the first drop-in; OpenSSH keeps the first obtained value among drop-ins.
+            Directives already present in C(/etc/ssh/sshd_config) before the C(Include) line still take precedence.
         type: bool
         default: false
         required: false
@@ -165,8 +172,9 @@ argument_specs:
         required: false
         elements: str
       debian_base_custom_sysctl_conf_enabled:
-        description: 是否设置自定义 sysctl 条目（写入 role 自有的 sysctl.d drop-in） 下面是一组可选示例, 不是通用推荐值. 每项都有代价或依赖具体负载; 启用前先理解其语义, 并在目标主机上验证.
-          大多数主机保持 false 即可.
+        description:
+          - Write custom sysctl entries to the role-owned C(/etc/sysctl.d/90-ansible-debian-base.conf) drop-in.
+          - The default entry list is a workload-dependent example set; benchmark before enabling.
         type: bool
         default: false
         required: false
