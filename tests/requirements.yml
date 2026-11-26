@@ -1,12 +1,13 @@
 ---
-# Test-only collections shared by ansible-lint and the tox-ansible
-# unit/integration/molecule environments. The collection under test and its
-# runtime dependencies (ansible.posix, community.general) stay in galaxy.yml
-# and are resolved by ansible-compat/ade. The runtime dependencies are repeated
-# here because the shared Molecule dependency action runs before the
-# ansible-compat prerun.
+# Test-only collections shared by ansible-lint, Molecule, and the tox-ansible
+# unit/integration/molecule environments. Runtime collection dependencies
+# (ansible.posix, community.general) live in galaxy.yml and are repeated here
+# with matching lower bounds so local `ansible-galaxy collection install -r`
+# overlays and Molecule dependency runs stay consistent.
 collections:
   - name: ansible.posix
+    version: ">=1.5.4"
   - name: community.general
+    version: ">=8.0.0"
   - name: containers.podman
   - name: community.docker
