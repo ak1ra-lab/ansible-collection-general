@@ -81,7 +81,7 @@ def parse_proc_cpuinfo(path: str = PROC_CPUINFO_PATH) -> list[dict[str, str]]:
 
 
 def detect_cpu_flags(entries: Sequence[Mapping[str, str]]) -> list[str]:
-    per_cpu: list[set] = []
+    per_cpu: list[set[str]] = []
     for entry in entries:
         for key in CPU_FLAG_KEYS:
             value = entry.get(key) or ""
@@ -118,30 +118,36 @@ def compute_microarch_levels(architecture: str, flags: Sequence[str]) -> dict[st
 
 
 def highest_microarch_level(levels: Mapping[str, bool]) -> str:
-    for level in reversed(X86_64_LEVEL_ORDER):
-        if levels.get(level):
+    for level, supported in reversed(list(levels.items())):
+        if supported:
             return level
     return ""
 
 
-def collect_cpu_facts() -> dict[str, Any]:
-    architecture = platform.machine().lower()
-    entries = parse_proc_cpuinfo()
+def collect_cpu_facts(
+    *,
+    cpuinfo_path: str = PROC_CPUINFO_PATH,
+    architecture: str | None = None,
+) -> dict[str, Any]:
+    resolved_arch = (architecture if architecture is not None else platform.machine()).lower()
+    entries = parse_proc_cpuinfo(cpuinfo_path)
+    processor_entries = [entry for entry in entries if "processor" in entry]
+    logical_cpus = len(processor_entries) if processor_entries else len(entries)
     flags = detect_cpu_flags(entries)
-    levels = compute_microarch_levels(architecture, flags)
+    levels = compute_microarch_levels(resolved_arch, flags)
 
-    first = entries[0] if entries else {}
+    first = (processor_entries or entries)[0] if entries else {}
     vendor = ""
     model = ""
-    if architecture in X86_64_ARCHITECTURES:
+    if resolved_arch in X86_64_ARCHITECTURES:
         vendor = first.get(X86_64_VENDOR_KEY, "")
         model = first.get(X86_64_MODEL_KEY, "")
 
     return {
-        "architecture": architecture,
+        "architecture": resolved_arch,
         "vendor": vendor,
         "model": model,
-        "logical_cpus": len(entries),
+        "logical_cpus": logical_cpus,
         "flags": flags,
         "microarch_levels": levels,
         "microarch_level": highest_microarch_level(levels),

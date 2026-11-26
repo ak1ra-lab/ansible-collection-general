@@ -1,6 +1,8 @@
 # Copyright: (c) 2026, ak1ra <ak1ra.komj@gmail.com>
 # GNU General Public License v3.0+ (see LICENSE or https://www.gnu.org/licenses/gpl-3.0.txt)
 
+from __future__ import annotations
+
 DOCUMENTATION = r"""
 ---
 module: cpu_info
@@ -42,6 +44,15 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
+ansible_facts:
+  description: Facts to add to C(ansible_facts).
+  returned: always
+  type: dict
+  contains:
+    cpu:
+      description: CPU capability facts (same structure as RV(cpu)).
+      returned: always
+      type: dict
 cpu:
   description: CPU capability facts. Also exposed as C(ansible_facts['cpu']).
   returned: always
