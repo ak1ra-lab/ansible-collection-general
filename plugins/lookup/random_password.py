@@ -28,10 +28,10 @@ options:
     default: 32
   alphabet:
     description:
-      - Characters the password is drawn from.
+      - Characters the password is drawn from (defaults to ASCII letters and digits).
       - A character listed multiple times is weighted proportionally higher.
     type: str
-    default: ASCII letters and digits (a-z, A-Z, 0-9)
+    default: abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
 author:
   - ak1ra (@ak1ra-lab)
 """
@@ -78,13 +78,19 @@ class LookupModule(LookupBase):
                 "random_password takes no positional terms; pass length and alphabet as keyword arguments"
             )
 
-        length = kwargs.get("length", DEFAULT_LENGTH)
+        unknown = sorted(set(kwargs) - {"length", "alphabet"})
+        if unknown:
+            raise AnsibleLookupError(f"random_password got unexpected option(s): {', '.join(unknown)}")
+
+        raw_length = kwargs.get("length", DEFAULT_LENGTH)
+        if isinstance(raw_length, bool) or not isinstance(raw_length, (int, str)):
+            raise AnsibleLookupError(f"length must be an integer, got {raw_length!r}")
         try:
-            length = int(length)
-        except (TypeError, ValueError):
-            raise AnsibleLookupError(f"length must be an integer, got {length!r}") from None
+            length = int(raw_length)
+        except ValueError:
+            raise AnsibleLookupError(f"length must be an integer, got {raw_length!r}") from None
         if length <= 0:
-            raise AnsibleLookupError(f"length must be a positive integer, got {length!r}")
+            raise AnsibleLookupError(f"length must be a positive integer, got {raw_length!r}")
 
         alphabet = kwargs.get("alphabet", DEFAULT_ALPHABET)
         if not isinstance(alphabet, str) or not alphabet:

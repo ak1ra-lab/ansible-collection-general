@@ -3,7 +3,7 @@
 
 """Lookup plugin: generate a random UUID (version 4) on the control node.
 
-``secrets``-backed ``uuid.uuid4()`` values carry the RFC 4122 version and
+``os.urandom``-backed ``uuid.uuid4()`` values carry the RFC 4122 version and
 variant bits, unlike a reformatted random hex string.
 """
 

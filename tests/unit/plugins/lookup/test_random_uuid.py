@@ -15,7 +15,11 @@ from ansible_collections.ak1ra_lab.general.plugins.lookup.random_uuid import (
 
 
 def generate() -> str:
-    return LookupModule().run([], {})[0]
+    result = LookupModule().run([], {})
+    assert isinstance(result, list)
+    assert len(result) == 1
+    assert isinstance(result[0], str)
+    return result[0]
 
 
 def test_canonical_uuid4() -> None:

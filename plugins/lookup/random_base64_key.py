@@ -68,12 +68,18 @@ class LookupModule(LookupBase):
         if terms:
             raise AnsibleLookupError("random_base64_key takes no positional terms; pass bytes as a keyword argument")
 
-        size = kwargs.get("bytes", DEFAULT_BYTES)
+        unknown = sorted(set(kwargs) - {"bytes"})
+        if unknown:
+            raise AnsibleLookupError(f"random_base64_key got unexpected option(s): {', '.join(unknown)}")
+
+        raw_size = kwargs.get("bytes", DEFAULT_BYTES)
+        if isinstance(raw_size, bool) or not isinstance(raw_size, (int, str)):
+            raise AnsibleLookupError(f"bytes must be an integer, got {raw_size!r}")
         try:
-            size = int(size)
-        except (TypeError, ValueError):
-            raise AnsibleLookupError(f"bytes must be an integer, got {size!r}") from None
+            size = int(raw_size)
+        except ValueError:
+            raise AnsibleLookupError(f"bytes must be an integer, got {raw_size!r}") from None
         if size <= 0:
-            raise AnsibleLookupError(f"bytes must be a positive integer, got {size!r}")
+            raise AnsibleLookupError(f"bytes must be a positive integer, got {raw_size!r}")
 
         return [base64.b64encode(secrets.token_bytes(size)).decode("ascii")]
