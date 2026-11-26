@@ -112,50 +112,15 @@ changed:
   type: bool
 """
 
-import os
-
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ak1ra_lab.general.plugins.module_utils.apt import (
     APT_CONF_DIR,
     remove_file,
     render_apt_conf_options,
+    resolve_apt_path,
     validate_apt_conf,
-    validate_filename,
     write_file,
 )
-
-
-def _resolve_path(module: AnsibleModule) -> str:
-    name = module.params["name"]
-    path = module.params["path"]
-    if not name and not path:
-        module.fail_json(msg="one of name or path is required")
-
-    if name:
-        try:
-            validate_filename(name, extension=".conf")
-        except ValueError as exc:
-            module.fail_json(msg=str(exc))
-        return os.path.join(APT_CONF_DIR, name)
-
-    if not os.path.isabs(path):
-        module.fail_json(msg="path must be an absolute path")
-    try:
-        validate_filename(os.path.basename(path), extension=".conf")
-    except ValueError as exc:
-        module.fail_json(msg=str(exc))
-    return path
-
-
-def _render(module: AnsibleModule) -> str:
-    try:
-        return render_apt_conf_options(
-            module.params["options"],
-            header="Managed by Ansible (ak1ra_lab.general.apt_conf).",
-        )
-    except ValueError as exc:
-        module.fail_json(msg=str(exc))
-    return ""
 
 
 def main() -> None:
@@ -179,13 +144,20 @@ def main() -> None:
         supports_check_mode=True,
     )
 
-    path = _resolve_path(module)
+    path = resolve_apt_path(module, default_dir=APT_CONF_DIR, extension=".conf")
 
     if module.params["state"] == "absent":
         changed = remove_file(module, path)
         module.exit_json(changed=changed, path=path)
 
-    content = _render(module)
+    try:
+        content = render_apt_conf_options(
+            module.params["options"],
+            header="Managed by Ansible (ak1ra_lab.general.apt_conf).",
+        )
+    except ValueError as exc:
+        module.fail_json(msg=str(exc))
+
     if module.params["validate"]:
         validate_apt_conf(module, content)
 

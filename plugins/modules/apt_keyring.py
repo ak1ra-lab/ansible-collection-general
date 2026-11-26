@@ -60,8 +60,8 @@ options:
     default: ''
   checksum:
     description:
-      - Optional checksum for O(url) or O(deb), in C(algorithm:value) form or
-        as a bare hexadecimal digest.
+      - Optional checksum for O(url), O(deb), O(content), or O(content_base64),
+        in C(algorithm:value) form or as a bare hexadecimal digest.
       - For O(url), an existing destination file is checked against the
         checksum before deciding whether a download is needed.
     type: str
@@ -142,13 +142,13 @@ dest:
   type: str
   sample: /etc/apt/keyrings/example.asc
 format:
-  description: Detected keyring format.
-  returned: when the keyring exists or was written
+  description: Detected keyring format, or empty string when O(state=absent).
+  returned: always
   type: str
   sample: armored
 checksum:
-  description: SHA-256 checksum of the managed keyring bytes.
-  returned: when the keyring exists or was written
+  description: SHA-256 checksum of the managed keyring bytes, or empty string when O(state=absent).
+  returned: always
   type: str
   sample: 9f2c...
 changed:
@@ -207,18 +207,18 @@ def _download_deb(module: AnsibleModule) -> bytes:
 
 
 def _existing_keyring(module: AnsibleModule, source: str) -> bytes | None:
+    if source in ("content", "content_base64"):
+        return None
     existing = read_file(module, module.params["dest"])
     if not existing:
         return None
+    if source == "url" and module.params["checksum"]:
+        algorithm, expected = parse_checksum(module.params["checksum"])
+        if data_checksum(existing, algorithm) == expected:
+            return existing
+        return None
     if module.params["force"]:
         return None
-    if source == "url" and module.params["checksum"]:
-        try:
-            algorithm, expected = parse_checksum(module.params["checksum"])
-        except ValueError as exc:
-            module.fail_json(msg=f"invalid checksum: {exc}")
-        if data_checksum(existing, algorithm) != expected:
-            return None
     return existing
 
 
@@ -257,6 +257,11 @@ def main() -> None:
         module.exit_json(changed=changed, dest=dest, format="", checksum="")
 
     source = _select_source(module)
+    if module.params["checksum"]:
+        try:
+            parse_checksum(module.params["checksum"])
+        except ValueError as exc:
+            module.fail_json(msg=f"invalid checksum: {exc}")
     existing = _existing_keyring(module, source)
 
     if existing is not None:
@@ -271,11 +276,13 @@ def main() -> None:
     elif source == "deb":
         data = _download_deb(module)
     else:
-        data = decode_keyring_content(
-            module,
-            content=module.params["content"],
-            content_base64=module.params["content_base64"],
-        )
+        try:
+            data = decode_keyring_content(
+                content=module.params["content"],
+                content_base64=module.params["content_base64"],
+            )
+        except ValueError as exc:
+            module.fail_json(msg=str(exc))
         verify_checksum(module, data, module.params["checksum"], source)
 
     if not data:

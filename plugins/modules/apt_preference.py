@@ -38,6 +38,10 @@ options:
     description:
       - Preferences records rendered in order.
       - Required when O(state=present).
+      - Each entry is a mapping with C(packages) (string or list of package
+        patterns), C(pin) (a mapping containing exactly one of C(release),
+        C(site), or C(version)), C(priority) (non-zero integer), and optional
+        C(explanation) (string or list of comment lines).
     type: list
     elements: dict
     default: []
@@ -115,38 +119,14 @@ changed:
   type: bool
 """
 
-import os
-
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ak1ra_lab.general.plugins.module_utils.apt import (
     PREFERENCES_DIR,
     remove_file,
     render_preference_entries,
-    validate_filename,
+    resolve_apt_path,
     write_file,
 )
-
-
-def _resolve_path(module: AnsibleModule) -> str:
-    name = module.params["name"]
-    path = module.params["path"]
-    if not name and not path:
-        module.fail_json(msg="one of name or path is required")
-
-    if name:
-        try:
-            validate_filename(name, extension=".pref")
-        except ValueError as exc:
-            module.fail_json(msg=str(exc))
-        return os.path.join(PREFERENCES_DIR, name)
-
-    if not os.path.isabs(path):
-        module.fail_json(msg="path must be an absolute path")
-    try:
-        validate_filename(os.path.basename(path), extension=".pref")
-    except ValueError as exc:
-        module.fail_json(msg=str(exc))
-    return path
 
 
 def main() -> None:
@@ -169,7 +149,7 @@ def main() -> None:
         supports_check_mode=True,
     )
 
-    path = _resolve_path(module)
+    path = resolve_apt_path(module, default_dir=PREFERENCES_DIR, extension=".pref")
 
     if module.params["state"] == "absent":
         changed = remove_file(module, path)

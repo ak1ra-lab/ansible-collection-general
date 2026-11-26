@@ -18,20 +18,21 @@ import hashlib
 import os
 import posixpath
 import re
-import shutil
 import tempfile
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ansible.module_utils.urls import fetch_url
 
+if TYPE_CHECKING:
+    from ansible.module_utils.basic import AnsibleModule
+
 PREFERENCES_DIR = "/etc/apt/preferences.d"
 APT_CONF_DIR = "/etc/apt/apt.conf.d"
-KEYRINGS_DIR = "/etc/apt/keyrings"
-SHARE_KEYRINGS_DIR = "/usr/share/keyrings"
 
 _APT_FILENAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _APT_CONF_OPTION_RE = re.compile(r"^[A-Za-z0-9/_.+-]+(?:::[A-Za-z0-9/_.+-]+)*$")
+_TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 # APT's apt_preferences(5) parser only understands these single-letter
 # prefixes.  A full name such as ``origin=`` is silently ignored by APT (and
@@ -80,6 +81,7 @@ UNATTENDED_BOOL_OPTIONS: dict[str, str] = {
     "automatic_reboot_with_users": "Unattended-Upgrade::Automatic-Reboot-WithUsers",
     "install_on_shutdown": "Unattended-Upgrade::InstallOnShutdown",
     "minimal_steps": "Unattended-Upgrade::MinimalSteps",
+    "package_whitelist_strict": "Unattended-Upgrade::Package-Whitelist-Strict",
     "remove_new_unused_dependencies": "Unattended-Upgrade::Remove-New-Unused-Dependencies",
     "remove_unused_dependencies": "Unattended-Upgrade::Remove-Unused-Dependencies",
     "remove_unused_kernel_packages": "Unattended-Upgrade::Remove-Unused-Kernel-Packages",
@@ -142,7 +144,7 @@ def parse_checksum(checksum: str) -> tuple[str, str]:
 
     if ":" in value:
         algorithm, digest = value.split(":", 1)
-        algorithm = algorithm.lower()
+        algorithm = algorithm.strip().lower()
     else:
         algorithm = {
             32: "md5",
@@ -156,10 +158,13 @@ def parse_checksum(checksum: str) -> tuple[str, str]:
 
     if algorithm not in hashlib.algorithms_available:
         raise ValueError(f"unsupported checksum algorithm {algorithm!r}")
+    digest_size = hashlib.new(algorithm).digest_size
+    if digest_size == 0:
+        raise ValueError(f"unsupported checksum algorithm {algorithm!r}")
     digest = digest.strip().lower()
     if not re.fullmatch(r"[0-9a-f]+", digest):
         raise ValueError("checksum digest must be hexadecimal")
-    expected_length = hashlib.new(algorithm).digest_size * 2
+    expected_length = digest_size * 2
     if len(digest) != expected_length:
         raise ValueError(f"{algorithm} checksum must contain {expected_length} hexadecimal characters")
     return algorithm, digest
@@ -171,6 +176,16 @@ def data_checksum(data: bytes, algorithm: str = "sha256") -> str:
     return digest.hexdigest()
 
 
+def _split_kv_tokens(tokens: Sequence[str], *, error_msg: str) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
+    for token in tokens:
+        if "=" not in token:
+            raise ValueError(error_msg)
+        key, value = token.split("=", 1)
+        pairs.append((key, value))
+    return pairs
+
+
 def normalize_preference_release(release: str | Mapping[str, Any]) -> str:
     """Normalize a ``Pin: release`` value to APT's short field names."""
 
@@ -178,40 +193,44 @@ def normalize_preference_release(release: str | Mapping[str, Any]) -> str:
         value = release.strip()
         if not value:
             raise ValueError("pin.release must not be empty")
+        if "\n" in value or "\r" in value:
+            raise ValueError("pin.release must not contain a newline")
         if "=" not in value:
-            if "\n" in value or "\r" in value:
-                raise ValueError("pin.release must not contain a newline")
             return value
         tokens = [token.strip() for token in value.split(",") if token.strip()]
-        return _normalize_release_tokens(tokens)
+        pairs = _split_kv_tokens(
+            tokens,
+            error_msg=(
+                "pin.release entries must use field=value form; use a plain string only "
+                "for a single archive, codename, or version"
+            ),
+        )
+        return _normalize_release_pairs(pairs)
 
     if not isinstance(release, Mapping):
         raise ValueError("pin.release must be a mapping or a string")  # noqa: TRY004
 
-    tokens = []
-    for key, raw_value in release.items():
-        key_text = _ensure_non_empty(key, "pin.release field")
-        tokens.append(f"{key_text}={_ensure_text(raw_value, f'pin.release.{key_text}')}")
-    return _normalize_release_tokens(tokens)
+    pairs = [
+        (
+            key_text := _ensure_non_empty(key, "pin.release field"),
+            _ensure_text(raw_value, f"pin.release.{key_text}"),
+        )
+        for key, raw_value in release.items()
+    ]
+    return _normalize_release_pairs(pairs)
 
 
-def _normalize_release_tokens(tokens: Sequence[str]) -> str:
+def _normalize_release_pairs(pairs: Sequence[tuple[str, str]]) -> str:
     seen: set[str] = set()
     normalized: list[str] = []
 
-    for token in tokens:
-        if "=" not in token:
-            raise ValueError(
-                "pin.release entries must use field=value form; use a plain string only "
-                "for a single archive, codename, or version"
-            )
-        key, value = token.split("=", 1)
-        key = key.strip().lower()
-        value = value.strip()
+    for raw_key, raw_value in pairs:
+        key = raw_key.strip().lower()
+        value = raw_value.strip()
         if not key or not value:
-            raise ValueError(f"invalid pin.release entry {token!r}")
+            raise ValueError(f"invalid pin.release entry {f'{raw_key}={raw_value}'!r}")
 
-        if key in {"site"}:
+        if key == "site":
             raise ValueError("pin.release does not support 'site'; use pin.site to generate 'Pin: origin <hostname>'")
         try:
             short_key = PREFERENCE_RELEASE_ALIASES[key]
@@ -221,6 +240,8 @@ def _normalize_release_tokens(tokens: Sequence[str]) -> str:
 
         if short_key in seen:
             raise ValueError(f"pin.release field {key!r} is set more than once")
+        if "\n" in value or "\r" in value:
+            raise ValueError(f"pin.release field {key!r} must not contain a newline")
         if "," in value:
             raise ValueError(f"pin.release field {key!r} must not contain a comma")
         if '"' in value:
@@ -349,19 +370,14 @@ def _split_origins_tokens(value: str) -> list[str]:
     return [token for token in tokens if token]
 
 
-def _normalize_origins_tokens(tokens: Sequence[str]) -> str:
+def _normalize_origins_pairs(pairs: Sequence[tuple[str, str]]) -> str:
     seen: set[str] = set()
     normalized: list[str] = []
-    for token in tokens:
-        if "=" not in token:
-            raise ValueError(
-                "origins pattern entries must use field=value form, for example origin=Debian,codename=trixie"
-            )
-        key, value = token.split("=", 1)
-        key = key.strip().lower()
-        value = value.strip()
+    for raw_key, raw_value in pairs:
+        key = raw_key.strip().lower()
+        value = raw_value.strip()
         if not key or not value:
-            raise ValueError(f"invalid origins pattern entry {token!r}")
+            raise ValueError(f"invalid origins pattern entry {f'{raw_key}={raw_value}'!r}")
         try:
             canonical = UNATTENDED_ORIGIN_ALIASES[key]
         except KeyError as exc:
@@ -393,15 +409,22 @@ def normalize_origins_pattern(pattern: str | Mapping[str, Any]) -> str:
         value = pattern.strip()
         if not value:
             raise ValueError("origins pattern must not be empty")
-        return _normalize_origins_tokens(_split_origins_tokens(value))
+        pairs = _split_kv_tokens(
+            _split_origins_tokens(value),
+            error_msg="origins pattern entries must use field=value form, for example origin=Debian,codename=trixie",
+        )
+        return _normalize_origins_pairs(pairs)
     if not isinstance(pattern, Mapping):
         raise ValueError("origins pattern must be a mapping or a string")  # noqa: TRY004
 
-    tokens = []
-    for key, raw_value in pattern.items():
-        key_text = _ensure_non_empty(key, "origins pattern field")
-        tokens.append(f"{key_text}={_ensure_text(raw_value, f'origins_patterns.{key_text}')}")
-    return _normalize_origins_tokens(tokens)
+    pairs = [
+        (
+            key_text := _ensure_non_empty(key, "origins pattern field"),
+            _ensure_text(raw_value, f"origins_patterns.{key_text}"),
+        )
+        for key, raw_value in pattern.items()
+    ]
+    return _normalize_origins_pairs(pairs)
 
 
 def format_apt_conf_value(value: Any, field: str) -> str:
@@ -485,7 +508,95 @@ def render_apt_conf_options(
     return "\n".join(lines) + "\n"
 
 
-def validate_apt_conf(module: Any, content: str) -> None:
+def _validate_regex(value: Any, field: str) -> str:
+    text = format_apt_conf_value(value, field)
+    if not text:
+        raise ValueError(f"{field} must not be empty")
+    try:
+        re.compile(text)
+    except re.error as exc:
+        raise ValueError(f"{field} is not a valid Python regular expression: {exc}") from exc
+    return text
+
+
+def render_unattended_upgrades(params: Mapping[str, Any]) -> str:
+    """Render an unattended-upgrades apt.conf(5) snippet from module parameters."""
+
+    options: dict[str, Any] = {}
+
+    origins = []
+    for index, pattern in enumerate(params.get("origins_patterns") or []):
+        try:
+            origins.append(normalize_origins_pattern(pattern))
+        except ValueError as exc:
+            raise ValueError(f"origins_patterns[{index}]: {exc}") from exc
+    if origins:
+        options["Unattended-Upgrade::Origins-Pattern"] = origins
+
+    for field, option in (
+        ("package_blacklist", "Unattended-Upgrade::Package-Blacklist"),
+        ("package_whitelist", "Unattended-Upgrade::Package-Whitelist"),
+    ):
+        values = [_validate_regex(value, f"{field}[{index}]") for index, value in enumerate(params.get(field) or [])]
+        if values:
+            options[option] = values
+
+    for field, option in UNATTENDED_BOOL_OPTIONS.items():
+        value = params.get(field)
+        if value is not None:
+            options[option] = value
+
+    for field, option in UNATTENDED_STRING_OPTIONS.items():
+        value = params.get(field)
+        if not value:
+            continue
+        if field == "automatic_reboot_time" and value != "now" and not _TIME_RE.fullmatch(value):
+            raise ValueError("automatic_reboot_time must be 'now' or a 24-hour HH:MM value")
+        options[option] = value
+
+    for key, value in (params.get("periodic") or {}).items():
+        if key not in PERIODIC_OPTIONS:
+            allowed = ", ".join(sorted(PERIODIC_OPTIONS))
+            raise ValueError(f"unknown periodic key {key!r}; accepted keys are: {allowed}")
+        options[PERIODIC_OPTIONS[key]] = format_periodic_value(value, f"periodic.{key}")
+
+    if not options:
+        raise ValueError(
+            "at least one origins pattern, package rule, unattended-upgrades option, "
+            "or periodic option must be set when state=present"
+        )
+
+    return render_apt_conf_options(
+        options,
+        header="Managed by Ansible (ak1ra_lab.general.apt_unattended_upgrades).",
+    )
+
+
+def resolve_apt_path(module: AnsibleModule, *, default_dir: str, extension: str) -> str:
+    """Resolve and validate the target path from a module's ``name`` or ``path`` parameter."""
+
+    name = module.params["name"]
+    path = module.params["path"]
+    if not name and not path:
+        module.fail_json(msg="one of name or path is required")
+
+    if name:
+        try:
+            validate_filename(name, extension=extension)
+        except ValueError as exc:
+            module.fail_json(msg=str(exc))
+        return os.path.join(default_dir, name)
+
+    if not os.path.isabs(path):
+        module.fail_json(msg="path must be an absolute path")
+    try:
+        validate_filename(os.path.basename(path), extension=extension)
+    except ValueError as exc:
+        module.fail_json(msg=str(exc))
+    return path
+
+
+def validate_apt_conf(module: AnsibleModule, content: str) -> None:
     """Validate generated apt.conf syntax with apt-config(8)."""
 
     apt_config = module.get_bin_path("apt-config", required=True)
@@ -506,10 +617,16 @@ def validate_apt_conf(module: Any, content: str) -> None:
         os.unlink(path)
 
 
-def ensure_directory(module: Any, path: str, mode: str = "0755") -> bool:
+def ensure_directory(
+    module: AnsibleModule,
+    path: str,
+    mode: str = "0755",
+    owner: str | None = "root",
+    group: str | None = "root",
+) -> bool:
     if os.path.isdir(path):
         return False
-    if os.path.exists(path):
+    if os.path.lexists(path):
         module.fail_json(msg=f"{path} exists and is not a directory")
     if module.check_mode:
         return True
@@ -517,28 +634,33 @@ def ensure_directory(module: Any, path: str, mode: str = "0755") -> bool:
         os.makedirs(path, mode=int(mode, 8))
     except OSError as exc:
         module.fail_json(msg=f"failed to create directory {path}: {exc}")
-    file_args = module.load_file_common_arguments({"path": path, "mode": mode, "owner": "root", "group": "root"})
+    raw_args: dict[str, Any] = {"path": path, "mode": mode}
+    if owner is not None:
+        raw_args["owner"] = owner
+    if group is not None:
+        raw_args["group"] = group
+    file_args = module.load_file_common_arguments(raw_args)
     module.set_directory_attributes_if_different(file_args, False)
     return True
 
 
-def _file_attributes(module: Any, path: str, mode: str, owner: str, group: str) -> bool:
+def _file_attributes(module: AnsibleModule, path: str, mode: Any, owner: str, group: str) -> bool:
     file_args = module.load_file_common_arguments({"path": path, "mode": mode, "owner": owner, "group": group})
     return bool(module.set_fs_attributes_if_different(file_args, False))
 
 
 def write_file(
-    module: Any,
+    module: AnsibleModule,
     path: str,
     data: bytes,
-    mode: str = "0644",
+    mode: Any = "0644",
     owner: str = "root",
     group: str = "root",
 ) -> bool:
     """Write bytes atomically and apply file attributes."""
 
     parent = os.path.dirname(path) or "."
-    changed = ensure_directory(module, parent)
+    changed = ensure_directory(module, parent, owner=owner, group=group)
 
     existing = read_file(module, path)
     if existing != data:
@@ -548,7 +670,10 @@ def write_file(
             try:
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(data)
-                module.atomic_move(temp_path, path)
+                try:
+                    module.atomic_move(temp_path, path)
+                except OSError as exc:
+                    module.fail_json(msg=f"failed to write {path}: {exc}")
             finally:
                 if os.path.exists(temp_path):
                     os.unlink(temp_path)
@@ -558,8 +683,8 @@ def write_file(
     return changed
 
 
-def remove_file(module: Any, path: str) -> bool:
-    if not os.path.exists(path):
+def remove_file(module: AnsibleModule, path: str) -> bool:
+    if not os.path.lexists(path):
         return False
     if not module.check_mode:
         try:
@@ -571,7 +696,7 @@ def remove_file(module: Any, path: str) -> bool:
     return True
 
 
-def read_file(module: Any, path: str) -> bytes | None:
+def read_file(module: AnsibleModule, path: str) -> bytes | None:
     try:
         with open(path, "rb") as handle:
             return handle.read()
@@ -579,10 +704,10 @@ def read_file(module: Any, path: str) -> bytes | None:
         return None
     except OSError as exc:
         module.fail_json(msg=f"failed to read {path}: {exc}")
-    return None
+        raise AssertionError("unreachable") from exc
 
 
-def download_bytes(module: Any, url: str, *, timeout: int) -> bytes:
+def download_bytes(module: AnsibleModule, url: str, *, timeout: int) -> bytes:
     response, info = fetch_url(module, url, timeout=timeout)
     if info["status"] != 200:
         module.fail_json(msg=f"failed to download {url}: {info.get('msg', info['status'])}")
@@ -595,7 +720,7 @@ def download_bytes(module: Any, url: str, *, timeout: int) -> bytes:
     return data
 
 
-def verify_checksum(module: Any, data: bytes, checksum: str, source: str) -> None:
+def verify_checksum(module: AnsibleModule, data: bytes, checksum: str, source: str) -> None:
     if not checksum:
         return
     try:
@@ -610,26 +735,25 @@ def verify_checksum(module: Any, data: bytes, checksum: str, source: str) -> Non
 
 
 def decode_keyring_content(
-    module: Any,
     *,
     content: str = "",
     content_base64: str = "",
 ) -> bytes:
     if content and content_base64:
-        module.fail_json(msg="content and content_base64 are mutually exclusive")
+        raise ValueError("content and content_base64 are mutually exclusive")
     if content_base64:
         try:
             data = base64.b64decode("".join(content_base64.split()), validate=True)
         except (binascii.Error, ValueError) as exc:
-            module.fail_json(msg=f"content_base64 is not valid base64: {exc}")
+            raise ValueError(f"content_base64 is not valid base64: {exc}") from exc
     else:
         data = content.encode("utf-8")
     if not data:
-        module.fail_json(msg="keyring content is empty")
+        raise ValueError("keyring content is empty")
     return data
 
 
-def extract_deb_member(module: Any, deb_path: str, member: str) -> bytes:
+def extract_deb_member(module: AnsibleModule, deb_path: str, member: str) -> bytes:
     """Extract one regular file from a .deb without installing the package."""
 
     normalized = posixpath.normpath(member.lstrip("/"))
@@ -637,8 +761,7 @@ def extract_deb_member(module: Any, deb_path: str, member: str) -> bytes:
         module.fail_json(msg=f"invalid .deb member path {member!r}")
 
     dpkg_deb = module.get_bin_path("dpkg-deb", required=True)
-    temporary_directory = tempfile.mkdtemp(dir=module.tmpdir)
-    try:
+    with tempfile.TemporaryDirectory(dir=module.tmpdir) as temporary_directory:
         rc, stdout, stderr = module.run_command([dpkg_deb, "-x", deb_path, temporary_directory])
         if rc != 0:
             module.fail_json(
@@ -659,11 +782,7 @@ def extract_deb_member(module: Any, deb_path: str, member: str) -> bytes:
                 return handle.read()
         except OSError as exc:
             module.fail_json(msg=f"failed to read .deb member {member!r}: {exc}")
-    finally:
-        shutil.rmtree(temporary_directory, ignore_errors=True)
-
-    module.fail_json(msg=f"failed to extract .deb member {member!r}")
-    return b""
+            raise AssertionError("unreachable") from exc
 
 
 def is_armored_key(data: bytes) -> bool:

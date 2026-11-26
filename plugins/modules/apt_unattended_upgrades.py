@@ -158,13 +158,13 @@ author:
 EXAMPLES = r"""
 - name: Add a vendor repository to unattended-upgrades
   ak1ra_lab.general.apt_unattended_upgrades:
-    name: example
+    name: 90unattended-upgrades-example
     origins_patterns:
       - site: packages.example.invalid
 
 - name: Enable automatic reboots and the daily periodic schedule
   ak1ra_lab.general.apt_unattended_upgrades:
-    name: debian-base
+    name: 90unattended-upgrades-debian-base
     origins_patterns:
       - origin: Debian
         codename: trixie
@@ -177,7 +177,7 @@ EXAMPLES = r"""
 
 - name: Remove the role-owned policy snippet
   ak1ra_lab.general.apt_unattended_upgrades:
-    name: example
+    name: 90unattended-upgrades-example
     state: absent
 """
 
@@ -193,124 +193,16 @@ changed:
   type: bool
 """
 
-import os
-import re
-
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.ak1ra_lab.general.plugins.module_utils.apt import (
     APT_CONF_DIR,
     MAIL_REPORT_CHOICES,
-    PERIODIC_OPTIONS,
-    UNATTENDED_BOOL_OPTIONS,
-    UNATTENDED_STRING_OPTIONS,
-    format_apt_conf_value,
-    format_periodic_value,
-    normalize_origins_pattern,
     remove_file,
-    render_apt_conf_options,
+    render_unattended_upgrades,
+    resolve_apt_path,
     validate_apt_conf,
-    validate_filename,
     write_file,
 )
-
-_TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-
-
-def _resolve_path(module: AnsibleModule) -> str:
-    name = module.params["name"]
-    path = module.params["path"]
-    if not name and not path:
-        module.fail_json(msg="one of name or path is required")
-
-    if name:
-        try:
-            validate_filename(name, extension=".conf")
-        except ValueError as exc:
-            module.fail_json(msg=str(exc))
-        return os.path.join(APT_CONF_DIR, name)
-
-    if not os.path.isabs(path):
-        module.fail_json(msg="path must be an absolute path")
-    try:
-        validate_filename(os.path.basename(path), extension=".conf")
-    except ValueError as exc:
-        module.fail_json(msg=str(exc))
-    return path
-
-
-def _validate_regex(value: str, field: str) -> str:
-    text = format_apt_conf_value(value, field)
-    try:
-        re.compile(text)
-    except re.error as exc:
-        raise ValueError(f"{field} is not a valid Python regular expression: {exc}") from exc
-    return text
-
-
-def _render(module: AnsibleModule) -> str:
-    params = module.params
-    options: dict[str, object] = {}
-
-    origins = []
-    for index, pattern in enumerate(params["origins_patterns"] or []):
-        try:
-            origins.append(normalize_origins_pattern(pattern))
-        except ValueError as exc:
-            module.fail_json(msg=f"origins_patterns[{index}]: {exc}")
-    if origins:
-        options["Unattended-Upgrade::Origins-Pattern"] = origins
-
-    for field in ("package_blacklist", "package_whitelist"):
-        option = (
-            "Unattended-Upgrade::Package-Blacklist"
-            if field == "package_blacklist"
-            else "Unattended-Upgrade::Package-Whitelist"
-        )
-        values = []
-        for index, value in enumerate(params[field] or []):
-            try:
-                values.append(_validate_regex(value, f"{field}[{index}]"))
-            except ValueError as exc:
-                module.fail_json(msg=str(exc))
-        if values:
-            options[option] = values
-
-    for field, option in UNATTENDED_BOOL_OPTIONS.items():
-        value = params[field]
-        if value is not None:
-            options[option] = value
-
-    if params["package_whitelist_strict"] is not None:
-        options["Unattended-Upgrade::Package-Whitelist-Strict"] = params["package_whitelist_strict"]
-
-    for field, option in UNATTENDED_STRING_OPTIONS.items():
-        value = params[field]
-        if not value:
-            continue
-        if field == "automatic_reboot_time" and value != "now" and not _TIME_RE.fullmatch(value):
-            module.fail_json(msg="automatic_reboot_time must be 'now' or a 24-hour HH:MM value")
-        options[option] = value
-
-    for key, value in (params["periodic"] or {}).items():
-        if key not in PERIODIC_OPTIONS:
-            module.fail_json(
-                msg=f"unknown periodic key {key!r}; accepted keys are: " + ", ".join(sorted(PERIODIC_OPTIONS))
-            )
-        try:
-            options[PERIODIC_OPTIONS[key]] = format_periodic_value(value, f"periodic.{key}")
-        except ValueError as exc:
-            module.fail_json(msg=str(exc))
-
-    if not options:
-        module.fail_json(
-            msg="at least one origins pattern, package rule, unattended-upgrades option, "
-            "or periodic option must be set when state=present"
-        )
-
-    return render_apt_conf_options(
-        options,
-        header="Managed by Ansible (ak1ra_lab.general.apt_unattended_upgrades).",
-    )
 
 
 def main() -> None:
@@ -351,13 +243,17 @@ def main() -> None:
         supports_check_mode=True,
     )
 
-    path = _resolve_path(module)
+    path = resolve_apt_path(module, default_dir=APT_CONF_DIR, extension=".conf")
 
     if module.params["state"] == "absent":
         changed = remove_file(module, path)
         module.exit_json(changed=changed, path=path)
 
-    content = _render(module)
+    try:
+        content = render_unattended_upgrades(module.params)
+    except ValueError as exc:
+        module.fail_json(msg=str(exc))
+
     if module.params["validate"]:
         validate_apt_conf(module, content)
 
