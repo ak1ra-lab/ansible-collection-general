@@ -1,4 +1,9 @@
 ---
+- name: gather required host facts when not already gathered
+  when:
+    - ansible_facts['os_family'] is not defined or ansible_facts['pkg_mgr'] is not defined
+  ansible.builtin.setup: {}
+
 - name: assert the target platform is supported
   ansible.builtin.assert:
     that:
@@ -46,7 +51,7 @@
   ansible.builtin.assert:
     that:
       - >-
-        (docker_daemon_proxies.keys() | list | difference(
+        (docker_daemon_proxies.keys() | list | ansible.builtin.difference(
           ['http-proxy', 'https-proxy', 'no-proxy']
         ) | length) == 0
     fail_msg: >-
@@ -93,36 +98,57 @@
     loop_var: package
     label: "{{ package }}"
 
-- name: ensure /etc/docker directory exist
+- name: ensure /etc/docker directory exists
   ansible.builtin.file:
     path: /etc/docker
     state: directory
+    owner: root
+    group: root
     mode: "0755"
 
-- name: add /etc/docker/daemon.json
-  ansible.builtin.template:
-    src: daemon.json.j2
+- name: write /etc/docker/daemon.json
+  ansible.builtin.copy:
+    content: "{{ _docker_daemon_config | ansible.builtin.to_nice_json(indent=4, sort_keys=False) }}\n"
     dest: /etc/docker/daemon.json
+    owner: root
+    group: root
     mode: "0644"
-  notify: systemctl restart docker.service
+    backup: true
+  notify: docker | restart docker.service
 
-- name: register ansible regular user
-  ansible.builtin.command:
-    cmd: "awk -F: '$NF !~ /nologin|false/ && $3 >= 1000 {print $1}' /etc/passwd"
-  register: docker_regular_users
-  changed_when: false
+- name: gather system passwd database
+  ansible.builtin.getent:
+    database: passwd
 
-- name: append 'docker' groups
+- name: ensure the docker system group exists
+  ansible.builtin.group:
+    name: docker
+    system: true
+    state: present
+
+- name: append regular users to the docker group
+  vars:
+    __docker_regular_users: >-
+      {{
+        ansible_facts.get('getent_passwd', {})
+        | ansible.builtin.dict2items
+        | selectattr('value.1', 'ansible.builtin.match', '^([1-9][0-9]{3}|[1-5][0-9]{4})$')
+        | rejectattr('value.5', 'ansible.builtin.search', 'nologin|false')
+        | map(attribute='key')
+        | list
+      }}
   ansible.builtin.user:
-    name: "{{ user | trim }}"
+    name: "{{ user }}"
     groups:
       - docker
     append: true
-  loop: "{{ docker_regular_users.stdout_lines }}"
+    state: present
+  loop: "{{ __docker_regular_users }}"
   loop_control:
     loop_var: user
 
-- name: ensure docker.service are started and enabled
+- name: ensure docker.service is started and enabled
+  when: docker_manage_service | ansible.builtin.bool
   ansible.builtin.service:
     name: docker
     state: started

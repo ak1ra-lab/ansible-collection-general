@@ -13,6 +13,19 @@ Targets Debian 12/13 and Ubuntu 22.04 and later. The Docker repository path
 (`https://download.docker.com/linux/<distribution>`) is derived from
 `docker_apt_repo_distribution`.
 
+## Example Playbook
+
+```yaml
+- name: Install and configure Docker CE
+  hosts: docker_hosts
+  become: true
+  roles:
+    - role: ak1ra_lab.general.docker
+      vars:
+        docker_daemon_options:
+          data-root: /srv/docker
+```
+
 ## Variables
 
 The canonical variable reference is generated from `meta/argument_specs.yml` in
@@ -26,7 +39,7 @@ defaults are:
 
 - `exec-opts: ["native.cgroupdriver=systemd"]`
 - `log-driver: json-file` with `max-size: 100m` and `max-file: 3`
-- `registry-mirrors` from `docker_daemon_registry_mirrors`
+- `registry-mirrors` (added only when `docker_daemon_registry_mirrors` is non-empty)
 
 The role does not force a storage driver; Docker selects the default for the
 host filesystem. Set `docker_daemon_options.storage-driver` when an explicit
@@ -64,5 +77,9 @@ keyring download needs a proxy. `docker_apt_keyrings_checksum` and
   `apt_repository` for the Docker repository yourself.
 - The package installation and hold steps live in this role because
   `apt_repository` never installs packages from the repository it configures.
-- Regular users are detected by parsing `/etc/passwd` for `uid >= 1000` with a
-  login shell; if no such user exists, the group step is a no-op.
+- Regular users are detected via `ansible.builtin.getent` (`passwd` database)
+  for `1000 <= uid < 60000` with a login shell; if no such user exists, the
+  group membership step is a no-op.
+- Set `docker_apt_repo_packages: []` and `docker_manage_service: false` when
+  building images or testing the repository and `daemon.json` without running
+  `dockerd`.

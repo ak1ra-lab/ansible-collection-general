@@ -1,3 +1,4 @@
+---
 argument_specs:
   main:
     short_description: Install Docker CE and manage the daemon configuration
@@ -118,6 +119,13 @@ argument_specs:
           - skopeo
         required: false
         elements: str
+      docker_manage_service:
+        description:
+          - Start, enable, and restart C(docker.service) when configuration changes.
+          - Set to C(false) when configuring only the repository and C(daemon.json) without running C(dockerd).
+        type: bool
+        default: true
+        required: false
       docker_daemon_registry_mirrors:
         description: registry-mirrors entries written to /etc/docker/daemon.json.
         type: list

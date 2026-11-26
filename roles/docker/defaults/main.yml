@@ -44,6 +44,11 @@ docker_apt_repo_packages:
   - docker-compose-plugin
   - skopeo
 
+# Whether the role should start, enable, and restart docker.service.
+# Set to false when building container/VM images or verifying repo/config setup
+# without running dockerd.
+docker_manage_service: true
+
 # docker daemon settings
 docker_daemon_registry_mirrors: []
 # - https://docker-registry.example.com

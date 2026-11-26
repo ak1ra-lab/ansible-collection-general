@@ -1,5 +1,6 @@
 ---
-- name: systemctl restart docker.service
+- name: docker | restart docker.service
+  when: docker_manage_service | ansible.builtin.bool
   ansible.builtin.service:
     name: docker
     state: restarted
