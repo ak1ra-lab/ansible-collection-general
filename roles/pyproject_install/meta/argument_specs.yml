@@ -1,3 +1,4 @@
+---
 argument_specs:
   main:
     short_description: Build or install a Python package into a virtual environment
@@ -32,7 +33,7 @@ argument_specs:
       pyproject_install_python_interpreter:
         description: Python interpreter used to create the virtual environment.
         type: str
-        default: '{{ ansible_python_interpreter | default(''/usr/bin/python3'') }}'
+        default: '{{ ansible_python_interpreter | default(ansible_facts.get(''python'', {}).get(''executable'', ''/usr/bin/python3'')) }}'
         required: false
       pyproject_install_venv_dir:
         description: Absolute path to the target virtual environment on the managed host.
@@ -50,12 +51,9 @@ argument_specs:
         default: /tmp
         required: false
       pyproject_install_system_packages:
-        description: System packages installed before creating the virtual environment. Set to [] for a self-contained interpreter.
+        description:
+          - System packages installed before creating the virtual environment.
+          - Resolved by target C(os_family) by default; set to C([]) for a self-contained interpreter.
         type: list
-        default: |-
-          {{-
-            _pyproject_install_system_packages_os_map[ansible_facts.os_family | lower]
-            | default(_pyproject_install_system_packages_os_map['default'])
-          }}
         required: false
         elements: str

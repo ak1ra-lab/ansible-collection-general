@@ -22,9 +22,15 @@ _pyproject_install_system_packages_os_map:
     - python3-pip
     - python3-packaging
 
+# pip install state by install source (internal; callers should not override).
+# local uses forcereinstall so dev version bumps from git rebase are not skipped.
+__pyproject_install_pip_state:
+  local: forcereinstall
+  pypi: latest
+  testpypi: latest
+
 # pip extra arguments by install source (internal; callers should not override)
 _pyproject_install_pip_extra_args:
-  local: ""
   pypi: ""
   testpypi: >-
     --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/

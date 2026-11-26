@@ -13,6 +13,20 @@ The role supports three sources:
 - `pypi`: install from the public PyPI index
 - `testpypi`: install from TestPyPI with PyPI as an extra index
 
+## Example Playbook
+
+```yaml
+- name: Install a Python CLI into an isolated virtual environment
+  hosts: app_hosts
+  become: true
+  roles:
+    - role: ak1ra_lab.general.pyproject_install
+      vars:
+        pyproject_install_source: pypi
+        pyproject_install_package_name: example-cli
+        pyproject_install_venv_dir: /var/lib/example-cli/venv
+```
+
 ## Requirements
 
 `uv` must be available on the controller when using the `local` source. The

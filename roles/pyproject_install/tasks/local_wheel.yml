@@ -1,60 +1,70 @@
 ---
-- name: delete local dist/ before uv build
+- name: local_wheel | delete local dist/ before uv build
   become: false
-  delegate_to: localhost
-  run_once: true
   ansible.builtin.file:
     path: "{{ [pyproject_install_local_project_root, 'dist'] | ansible.builtin.path_join }}"
     state: absent
-
-- name: uv build wheel locally
-  become: false
   delegate_to: localhost
   run_once: true
+
+# No native Ansible module wraps `uv build --wheel`.
+- name: local_wheel | build wheel locally with uv
+  become: false
   ansible.builtin.command:
     argv: [uv, build, --wheel]
     chdir: "{{ pyproject_install_local_project_root }}"
+  delegate_to: localhost
+  run_once: true
   changed_when: true
 
-- name: resolve built wheel path
-  become: false
-  delegate_to: localhost
-  run_once: true
-  ansible.builtin.set_fact:
-    _pyproject_install_wheel_path: >-
-      {{ lookup('ansible.builtin.fileglob',
-           pyproject_install_local_project_root ~ '/dist/*.whl',
-           wantlist=True) | sort | last }}
+- name: local_wheel | resolve, transfer, and install built wheel
+  when: not ansible_check_mode
+  block:
+    - name: local_wheel | resolve built wheel path
+      become: false
+      ansible.builtin.set_fact:
+        __pyproject_install_wheel_path: >-
+          {{ lookup('ansible.builtin.fileglob',
+               pyproject_install_local_project_root ~ '/dist/*.whl',
+               wantlist=True) | sort | last }}
+      delegate_to: localhost
+      run_once: true
 
-- name: debug built wheel path
-  become: false
-  delegate_to: localhost
-  run_once: true
-  ansible.builtin.debug:
-    var: _pyproject_install_wheel_path
+    - name: local_wheel | debug built wheel path
+      become: false
+      ansible.builtin.debug:
+        var: __pyproject_install_wheel_path
+        verbosity: 1
+      delegate_to: localhost
+      run_once: true
 
-- name: copy wheel to remote tmp
-  ansible.builtin.copy:
-    src: "{{ _pyproject_install_wheel_path }}"
-    dest: >-
-      {{ [pyproject_install_remote_tmp_dir,
-          _pyproject_install_wheel_path | ansible.builtin.basename]
-         | ansible.builtin.path_join }}
-    mode: "0644"
-  register: _pyproject_install_wheel_remote
+    - name: local_wheel | transfer and install wheel on target host
+      block:
+        - name: local_wheel | copy wheel to remote tmp
+          ansible.builtin.copy:
+            src: "{{ __pyproject_install_wheel_path }}"
+            dest: >-
+              {{ [pyproject_install_remote_tmp_dir,
+                  __pyproject_install_wheel_path | ansible.builtin.basename]
+                 | ansible.builtin.path_join }}
+            mode: "0644"
+          register: __pyproject_install_wheel_remote
 
-- name: install wheel into remote venv
-  ansible.builtin.pip:
-    name: >-
-      {{ pyproject_install_package_name
-         ~ ('[' ~ pyproject_install_package_extras ~ ']'
-            if pyproject_install_package_extras else '')
-         ~ ' @ file://' ~ _pyproject_install_wheel_remote.dest }}
-    state: "{{ _pyproject_install_pip_state[pyproject_install_source] }}"
-    virtualenv: "{{ pyproject_install_venv_dir }}"
-    virtualenv_command: "{{ pyproject_install_python_interpreter }} -m venv"
-
-- name: remove wheel from remote tmp
-  ansible.builtin.file:
-    path: "{{ _pyproject_install_wheel_remote.dest }}"
-    state: absent
+        - name: local_wheel | install wheel into remote venv
+          ansible.builtin.pip:
+            name: >-
+              {{ pyproject_install_package_name
+                 ~ ('[' ~ pyproject_install_package_extras ~ ']'
+                    if pyproject_install_package_extras else '')
+                 ~ ' @ file://' ~ __pyproject_install_wheel_remote.dest }}
+            state: "{{ __pyproject_install_pip_state[pyproject_install_source] }}"
+            virtualenv: "{{ pyproject_install_venv_dir }}"
+            virtualenv_command: "{{ pyproject_install_python_interpreter }} -m venv"
+      always:
+        - name: local_wheel | remove wheel from remote tmp
+          when:
+            - __pyproject_install_wheel_remote is defined
+            - __pyproject_install_wheel_remote.dest is defined
+          ansible.builtin.file:
+            path: "{{ __pyproject_install_wheel_remote.dest }}"
+            state: absent

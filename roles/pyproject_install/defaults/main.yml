@@ -4,7 +4,7 @@ pyproject_install_source: local
 
 # str: PyPI package name (required); also used to derive the default venv path
 #      example: "restic-profile-cli", "sing-box-config"
-pyproject_install_package_name: ""
+# pyproject_install_package_name: ""
 
 # str: optional extras to install with the package (empty = no extras)
 #      example: "security"  ->  installs requests[security]
@@ -16,7 +16,11 @@ pyproject_install_package_extras: ""
 pyproject_install_local_project_root: "{{ playbook_dir | ansible.builtin.dirname }}"
 
 # str: python interpreter for virtualenv_command
-pyproject_install_python_interpreter: "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
+pyproject_install_python_interpreter: >-
+  {{
+    ansible_python_interpreter
+    | default(ansible_facts.get('python', {}).get('executable', '/usr/bin/python3'))
+  }}
 
 # str: absolute path to the venv directory on the remote host (FHS: /var/lib/<project>/venv)
 #      callers should override this to their specific path
@@ -33,22 +37,16 @@ pyproject_install_remote_tmp_dir: /tmp
 #
 # ansible.builtin.pip requires pip + packaging (or setuptools) in the
 # ansible_python_interpreter environment. Package names are resolved from
-# vars/main.yml based on ansible_facts.os_family.
+# vars/main.yml based on ansible_facts['os_family'].
 #
 # Set to [] when using a self-contained interpreter (python-build-standalone,
 # conda-forge, etc.) that has been bootstrapped with:
 #   python3.x -m ensurepip --upgrade
 #   python3.x -m pip install packaging
 pyproject_install_system_packages: >-
-  {{-
-    _pyproject_install_system_packages_os_map[ansible_facts.os_family | lower]
-    | default(_pyproject_install_system_packages_os_map['default'])
+  {{
+    _pyproject_install_system_packages_os_map.get(
+      ansible_facts.get('os_family', '') | lower,
+      _pyproject_install_system_packages_os_map['default']
+    )
   }}
-
-# dict[str, str]: pip install state by install source (internal; override the
-# entire dict to change per-source behavior)
-# local: forcereinstall ensures dev version bumps from git rebase are not skipped
-_pyproject_install_pip_state:
-  local: forcereinstall
-  pypi: latest
-  testpypi: latest

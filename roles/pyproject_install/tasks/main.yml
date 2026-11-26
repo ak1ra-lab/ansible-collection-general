@@ -1,4 +1,16 @@
 ---
+- name: gather required host facts when not already gathered
+  when:
+    - ansible_facts['os_family'] is not defined
+  ansible.builtin.setup: {}
+
+- name: assert required pyproject_install variables are set
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_package_name is defined
+      - pyproject_install_package_name | length > 0
+    fail_msg: "pyproject_install_package_name must be set"
+
 - name: install required system packages
   when:
     - pyproject_install_system_packages | length > 0
@@ -6,13 +18,17 @@
     name: "{{ pyproject_install_system_packages }}"
     state: present
 
-- name: ensure venv parent directory exists
+- name: stat venv parent directory
+  ansible.builtin.stat:
+    path: "{{ pyproject_install_venv_dir | ansible.builtin.dirname }}"
+  register: __pyproject_install_venv_parent
+
+- name: create venv parent directory when missing
+  when: not __pyproject_install_venv_parent.stat.exists
   ansible.builtin.file:
     path: "{{ pyproject_install_venv_dir | ansible.builtin.dirname }}"
     state: directory
     mode: "0755"
-    owner: root
-    group: root
 
 - name: remove existing venv (force)
   when: pyproject_install_venv_force | ansible.builtin.bool
@@ -22,8 +38,8 @@
 
 - name: install from local wheel
   when: pyproject_install_source == 'local'
-  ansible.builtin.import_tasks: local_wheel.yml
+  ansible.builtin.include_tasks: local_wheel.yml
 
 - name: install from PyPI or TestPyPI
   when: pyproject_install_source in ['pypi', 'testpypi']
-  ansible.builtin.import_tasks: from_pypi.yml
+  ansible.builtin.include_tasks: from_pypi.yml
