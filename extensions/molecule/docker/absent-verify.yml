@@ -1,0 +1,29 @@
+---
+- name: verify Docker role artifacts were removed
+  hosts: test_resources
+  gather_facts: false
+  become: false
+  tasks:
+    - name: stat removed Docker paths
+      ansible.builtin.stat:
+        path: "{{ path }}"
+      register: _docker_removed
+      loop:
+        - /etc/apt/sources.list.d/docker-ce.sources
+        - /etc/apt/keyrings/docker-ce.asc
+        - /etc/apt/preferences.d/90docker-ce
+        - /etc/apt/apt.conf.d/90unattended-upgrades-docker-ce
+        - /etc/docker/daemon.json
+      loop_control:
+        loop_var: path
+
+    - name: assert all Docker artifacts are absent
+      ansible.builtin.assert:
+        that:
+          - not result.stat.exists
+        fail_msg: "{{ result.path }} must be absent after cleanup"
+        quiet: true
+      loop: "{{ _docker_removed.results }}"
+      loop_control:
+        loop_var: result
+        label: "{{ result.path }}"

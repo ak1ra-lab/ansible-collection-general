@@ -1,0 +1,22 @@
+---
+- name: configure the Docker repository, daemon.json, and group membership
+  hosts: test_resources
+  gather_facts: true
+  become: false
+  vars:
+    docker_apt_repo_packages: []
+    docker_manage_service: false
+    docker_apt_unattended_upgrade: true
+    docker_daemon_registry_mirrors:
+      - https://mirror.example.invalid
+    docker_daemon_proxies:
+      http-proxy: http://proxy.example.invalid:3128
+      no-proxy: localhost,127.0.0.1
+    docker_daemon_options:
+      data-root: /srv/docker
+      log-opts:
+        max-size: 50m
+  tasks:
+    - name: apply ak1ra_lab.general.docker
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.docker

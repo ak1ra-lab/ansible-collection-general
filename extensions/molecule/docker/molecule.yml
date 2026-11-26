@@ -1,0 +1,21 @@
+---
+# docker - exercise the Docker role's repository, pinning, unattended-upgrades,
+# daemon.json rendering, and docker-group wiring on Debian and Ubuntu without
+# installing or starting dockerd inside the systemd containers.
+ansible:
+  env:
+    MOLECULE_CONTAINER_GROUP: test_resources
+
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - destroy
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - cleanup
+    - verify absent-verify.yml
+    - destroy

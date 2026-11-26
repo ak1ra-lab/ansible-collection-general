@@ -1,0 +1,24 @@
+---
+- name: run the shared container preparation
+  ansible.builtin.import_playbook: ../shared/prepare.yml
+
+- name: seed test users for docker group membership verification
+  hosts: test_resources
+  gather_facts: false
+  become: false
+  tasks:
+    - name: create a regular login user
+      ansible.builtin.user:
+        name: molecule-docker
+        uid: 1500
+        shell: /bin/bash
+        create_home: false
+        state: present
+
+    - name: create a non-login user with uid >= 1000
+      ansible.builtin.user:
+        name: molecule-nologin
+        uid: 1501
+        shell: /usr/sbin/nologin
+        create_home: false
+        state: present

@@ -1,0 +1,33 @@
+---
+- name: remove Docker role artifacts and test users
+  hosts: test_resources
+  gather_facts: true
+  become: false
+  ignore_unreachable: true
+  tasks:
+    - name: remove the Docker APT repository
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.apt_repository
+      vars:
+        apt_repository_name: docker-ce
+        apt_repository_state: absent
+        apt_repository_refresh_cache: false
+        apt_repository_keyring:
+          dest: /etc/apt/keyrings/docker-ce.asc
+        apt_repository_pinning: []
+        apt_repository_unattended_upgrades: {}
+
+    - name: remove /etc/docker/daemon.json
+      ansible.builtin.file:
+        path: /etc/docker/daemon.json
+        state: absent
+
+    - name: remove the test users
+      ansible.builtin.user:
+        name: "{{ username }}"
+        state: absent
+      loop:
+        - molecule-docker
+        - molecule-nologin
+      loop_control:
+        loop_var: username

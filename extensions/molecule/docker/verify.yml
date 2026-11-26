@@ -1,0 +1,113 @@
+---
+- name: verify the converged docker role state
+  hosts: test_resources
+  gather_facts: true
+  become: false
+  tasks:
+    - name: collect Docker APT and daemon configuration files
+      ansible.builtin.slurp:
+        src: "{{ path }}"
+      register: _docker_files
+      loop:
+        - /etc/apt/sources.list.d/docker-ce.sources
+        - /etc/apt/preferences.d/90docker-ce
+        - /etc/apt/apt.conf.d/90unattended-upgrades-docker-ce
+        - /etc/docker/daemon.json
+      loop_control:
+        loop_var: path
+
+    - name: decode the Docker configuration files
+      ansible.builtin.set_fact:
+        _docker_sources: "{{ _docker_files.results[0].content | ansible.builtin.b64decode }}"
+        _docker_pinning: "{{ _docker_files.results[1].content | ansible.builtin.b64decode }}"
+        _docker_unattended: "{{ _docker_files.results[2].content | ansible.builtin.b64decode }}"
+        _docker_daemon_json: "{{ _docker_files.results[3].content | ansible.builtin.b64decode | ansible.builtin.from_json }}"
+
+    - name: assert the Docker DEB822 source, pinning, and unattended policy
+      ansible.builtin.assert:
+        that:
+          - "'Enabled: yes' in _docker_sources"
+          - "'https://download.docker.com/linux/' ~ (ansible_facts['distribution'] | lower) in _docker_sources"
+          - "'Signed-By: /etc/apt/keyrings/docker-ce.asc' in _docker_sources"
+          - "'Pin-Priority: 900' in _docker_pinning"
+          - "'origin=Docker,archive=' ~ ansible_facts['distribution_release'] ~ ',component=stable' in _docker_unattended"
+        fail_msg: "unexpected Docker APT repository or policy files"
+        quiet: true
+
+    - name: stat the Docker keyring
+      ansible.builtin.stat:
+        path: /etc/apt/keyrings/docker-ce.asc
+      register: _docker_keyring
+
+    - name: assert the Docker keyring exists with mode 0644
+      ansible.builtin.assert:
+        that:
+          - _docker_keyring.stat.exists
+          - _docker_keyring.stat.mode == '0644'
+        fail_msg: "Docker keyring was not installed with mode 0644"
+        quiet: true
+
+    - name: assert /etc/docker/daemon.json merged defaults and caller overrides
+      ansible.builtin.assert:
+        that:
+          - _docker_daemon_json['exec-opts'] == ['native.cgroupdriver=systemd']
+          - _docker_daemon_json['log-driver'] == 'json-file'
+          - _docker_daemon_json['log-opts']['max-size'] == '50m'
+          - _docker_daemon_json['log-opts']['max-file'] == '3'
+          - _docker_daemon_json['data-root'] == '/srv/docker'
+          - _docker_daemon_json['registry-mirrors'] == ['https://mirror.example.invalid']
+          - _docker_daemon_json['proxies']['http-proxy'] == 'http://proxy.example.invalid:3128'
+          - _docker_daemon_json['proxies']['no-proxy'] == 'localhost,127.0.0.1'
+        fail_msg: "unexpected /etc/docker/daemon.json: {{ _docker_daemon_json }}"
+        quiet: true
+
+    - name: collect apt-cache policy for docker-ce
+      ansible.builtin.command:
+        argv: [apt-cache, policy, docker-ce]
+      register: _docker_apt_policy
+      changed_when: false
+
+    - name: assert docker-ce is resolvable from the Docker repository with priority 900
+      ansible.builtin.assert:
+        that:
+          - "'Candidate: (none)' not in _docker_apt_policy.stdout"
+          - "'download.docker.com/linux/' ~ (ansible_facts['distribution'] | lower) in _docker_apt_policy.stdout"
+          - _docker_apt_policy.stdout is ansible.builtin.search('^\s+\S+\s+900$', multiline=True)
+        fail_msg: "docker-ce is not resolvable from the configured Docker repository:\n{{ _docker_apt_policy.stdout }}"
+        quiet: true
+
+    - name: simulate installing Docker CE packages from APT
+      ansible.builtin.command:
+        argv: [apt-get, install, --simulate, docker-ce, docker-ce-cli, containerd.io]
+      register: _docker_apt_simulate
+      changed_when: false
+
+    - name: assert Docker CE packages are installable via APT
+      ansible.builtin.assert:
+        that:
+          - "'Inst docker-ce ' in _docker_apt_simulate.stdout"
+          - "'Inst docker-ce-cli ' in _docker_apt_simulate.stdout"
+          - "'Inst containerd.io ' in _docker_apt_simulate.stdout"
+        fail_msg: "apt-get install --simulate did not plan Docker CE packages:\n{{ _docker_apt_simulate.stdout }}"
+        quiet: true
+
+    - name: check groups for regular login, nologin, and nobody users
+      ansible.builtin.command:
+        argv: [id, -Gn, "{{ username }}"]
+      register: _docker_user_groups
+      loop:
+        - molecule-docker
+        - molecule-nologin
+        - nobody
+      loop_control:
+        loop_var: username
+      changed_when: false
+
+    - name: assert only regular login users were added to the docker group
+      ansible.builtin.assert:
+        that:
+          - "'docker' in _docker_user_groups.results[0].stdout.split()"
+          - "'docker' not in _docker_user_groups.results[1].stdout.split()"
+          - "'docker' not in _docker_user_groups.results[2].stdout.split()"
+        fail_msg: "unexpected docker group memberships"
+        quiet: true
