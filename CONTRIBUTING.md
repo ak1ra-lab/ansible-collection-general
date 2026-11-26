@@ -61,22 +61,22 @@ scenario and no `shared_state`.
 
 | Scenario | Coverage |
 | --- | --- |
-| `apt_repository_debian` | PostgreSQL PGDG keyring and release pinning, unattended-upgrades, keyring extraction from a `.deb` without installing it, dependency install, role teardown |
-| `apt_repository_ubuntu` | PostgreSQL PGDG repository on Ubuntu 24.04/26.04, release pinning, unattended-upgrades, dependency install, role teardown |
+| `apt_conf` | Generic `apt_conf` module scalar/list rendering, permissions, `apt-config dump` validation, teardown |
+| `apt_repository` | PostgreSQL PGDG keyring, release pinning, unattended-upgrades, and APT index refresh across Debian 12/13 and Ubuntu 24.04/26.04; deb-multimedia `.deb` keyring extraction on Debian 13; dependency install and role teardown |
 | `debian_base` | DEB822 archive/security sources, backports pinning and first-run index refresh, unattended-upgrades drop-ins, force-IPv4, baseline package, sudoers |
-| `go_build` | Fixture git repository, binary build and stamp-based rebuild skip |
+| `docker` | Docker CE repository, pinning, unattended-upgrades, `apt-get install --simulate`, `/etc/docker/daemon.json` merging, and `docker` group membership across Debian and Ubuntu without starting `dockerd` |
+| `go_build` | Controller-only fixture git repository (no containers), subdirectory `go_build_chdir` build, URL-derived checkout path, stamp-based rebuild skip |
 | `pyproject_install_local` | `uv build --wheel` on the controller, wheel install into the target venv, remote wheel cleanup |
 | `pyproject_install_pypi` | PyPI install into a target venv, role-provided system packages |
 
 The default managed nodes are the Debian 12/13 systemd images from
-[ak1ra-lab/docker-systemd](https://github.com/ak1ra-lab/docker-systemd). The
-`apt_repository_ubuntu` scenario selects the Ubuntu 24.04/26.04 group through
-`MOLECULE_CONTAINER_GROUP=test_resources_ubuntu`; the shared inventory carries
-both groups. `debian_base` remains Debian-only.
+[ak1ra-lab/docker-systemd](https://github.com/ak1ra-lab/docker-systemd). Cross-distro
+scenarios (`apt_repository`, `docker`) select `MOLECULE_CONTAINER_GROUP=test_resources`
+to cover both Debian 12/13 and Ubuntu 24.04/26.04. `debian_base` remains Debian-only.
 
 ```shell
 just molecule-test                   # every scenario
-just molecule-test-one apt_repository_debian
+just molecule-test-one apt_repository
 just molecule-syntax                 # syntax-check converge playbooks
 just molecule-list
 ```

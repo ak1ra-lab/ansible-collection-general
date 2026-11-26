@@ -3,9 +3,8 @@
 #
 # The ak1ra-lab/docker-systemd images ship an apt index from their build
 # time; it goes stale as the distributions publish new package versions, and
-# the roles' `package` installs then fail with 404s.  Every preparation
-# refreshes the index first (the components share one container, so
-# `cache_valid_time` keeps this to one refresh per test run).
+# the roles' `package` installs then fail with 404s.  Every container scenario
+# refreshes the index once during preparation.
 #
 # Scenario-specific prepare.yml files import this play first and then add
 # their own prerequisites.

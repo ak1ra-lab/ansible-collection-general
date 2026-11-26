@@ -15,8 +15,9 @@
 - name: tear down the pyproject_install local controller fixtures
   hosts: localhost
   gather_facts: false
+  become: false
   tasks:
     - name: remove the fixture project
       ansible.builtin.file:
-        path: /tmp/molecule-ak1ra-general-pyproject-local
+        path: "/tmp/molecule-ak1ra-general-pyproject-local-{{ _molecule_checkout_id }}"
         state: absent

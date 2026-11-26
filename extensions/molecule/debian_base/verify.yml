@@ -123,43 +123,24 @@
     - name: assert qemu-guest-agent is absent outside QEMU/KVM
       ansible.builtin.assert:
         that:
-          - "'qemu-guest-agent' not in ansible_facts.packages"
+          - "'qemu-guest-agent' not in ansible_facts['packages']"
         fail_msg: "qemu-guest-agent must not be installed on a container host"
         quiet: true
 
-    - name: collect the baseline package status
-      ansible.builtin.command:
-        argv: [dpkg-query, -W, "-f=${Status}", hello]
-      changed_when: false
-      register: _debian_base_hello
-
-    - name: assert the baseline package is installed
+    - name: assert the baseline, backports, and deb822 helper packages are installed
       ansible.builtin.assert:
         that:
-          - _debian_base_hello.stdout is ansible.builtin.search('ok installed')
-        fail_msg: >-
-          unexpected package status: {{ _debian_base_hello.stdout }}
-        quiet: true
-
-    - name: collect the backports package status
-      ansible.builtin.command:
-        argv: [dpkg-query, -W, "-f=${Status}", linux-libc-dev]
-      changed_when: false
-      register: _debian_base_linux_libc_dev
-
-    - name: assert the backports package is installed
-      ansible.builtin.assert:
-        that:
-          - _debian_base_linux_libc_dev.stdout is ansible.builtin.search('ok installed')
-        fail_msg: >-
-          unexpected package status: {{ _debian_base_linux_libc_dev.stdout }}
+          - "'hello' in ansible_facts['packages']"
+          - "'linux-libc-dev' in ansible_facts['packages']"
+          - "'python3-debian' in ansible_facts['packages']"
+        fail_msg: "expected baseline, backports, and python3-debian packages to be installed"
         quiet: true
 
     - name: collect the backports package policy
       ansible.builtin.command:
         argv: [apt-cache, policy, linux-libc-dev]
-      changed_when: false
       register: _debian_base_linux_libc_dev_policy
+      changed_when: false
 
     - name: assert the backports suite is available for the package
       ansible.builtin.assert:
@@ -186,19 +167,4 @@
         fail_msg: >-
           unexpected sudoers rule:
           {{ _debian_base_sudoers.content | ansible.builtin.b64decode }}
-        quiet: true
-
-    - name: collect the deb822 repository helper state
-      ansible.builtin.command:
-        argv: [dpkg-query, -W, "-f=${Status}", python3-debian]
-      changed_when: false
-      register: _debian_base_python3_debian
-
-    - name: assert the deb822 repository helper is installed
-      ansible.builtin.assert:
-        that:
-          - _debian_base_python3_debian.stdout is ansible.builtin.search('ok installed')
-        fail_msg: >-
-          unexpected python3-debian status:
-          {{ _debian_base_python3_debian.stdout }}
         quiet: true

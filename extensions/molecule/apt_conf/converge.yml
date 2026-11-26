@@ -6,6 +6,7 @@
     - name: write the generic APT configuration
       ak1ra_lab.general.apt_conf:
         name: 90ansible-molecule-apt-conf
+        state: present
         options:
           Acquire::ForceIPv4: true
           Acquire::http::Proxy: http://proxy.example:3128

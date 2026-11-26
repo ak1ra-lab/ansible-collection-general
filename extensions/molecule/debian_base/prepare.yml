@@ -4,7 +4,7 @@
 # the backports repository itself stays enabled.
 
 - name: run the shared container preparation
-  import_playbook: ../shared/prepare.yml
+  ansible.builtin.import_playbook: ../shared/prepare.yml
 
 - name: seed stale unattended-upgrades drift
   hosts: test_resources_debian

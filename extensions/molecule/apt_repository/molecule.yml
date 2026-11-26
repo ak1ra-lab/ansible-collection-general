@@ -1,0 +1,25 @@
+---
+# apt_repository - exercise ak1ra_lab.general.apt_repository across Debian 12/13
+# and Ubuntu 24.04/26.04.
+#
+# PostgreSQL PGDG covers downloaded keyring, release pinning, unattended-upgrades,
+# and role-driven APT cache refresh (no side_effect refresh before verify).
+# deb-multimedia on debian-13 covers extracting a keyring from a .deb without
+# installing the package or touching /etc/apt/trusted.gpg.d.
+ansible:
+  env:
+    MOLECULE_CONTAINER_GROUP: test_resources
+
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - destroy
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - cleanup
+    - verify absent-verify.yml
+    - destroy

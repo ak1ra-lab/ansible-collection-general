@@ -3,13 +3,14 @@
 # fixture project staged on the controller (the role builds the wheel there).
 
 - name: run the shared container preparation
-  import_playbook: ../shared/prepare.yml
+  ansible.builtin.import_playbook: ../shared/prepare.yml
 
 - name: stage the fixture project on the controller
   hosts: localhost
   gather_facts: false
+  become: false
   vars:
-    _pyproject_install_root: /tmp/molecule-ak1ra-general-pyproject-local
+    _pyproject_install_root: "/tmp/molecule-ak1ra-general-pyproject-local-{{ _molecule_checkout_id }}"
   tasks:
     - name: remove a leftover fixture project
       ansible.builtin.file:

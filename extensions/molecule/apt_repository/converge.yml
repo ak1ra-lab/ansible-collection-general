@@ -1,7 +1,8 @@
 ---
 - name: apply the PostgreSQL PGDG repository
-  hosts: test_resources_debian
+  hosts: test_resources
   gather_facts: true
+  become: false
   vars:
     apt_repository_name: pgdg
     apt_repository_uris:
@@ -32,6 +33,7 @@
 - name: apply the deb-multimedia repository from a keyring package
   hosts: debian-13
   gather_facts: true
+  become: false
   vars:
     apt_repository_name: deb-multimedia-org
     apt_repository_uris:

@@ -50,6 +50,7 @@ dependency:
 scenario:
   test_sequence:
     - dependency
+    - syntax
     # Remove leftovers from a failed run before creating the scenario's own
     # containers.  The destroy play only touches localhost.
     - destroy

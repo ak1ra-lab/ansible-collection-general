@@ -3,6 +3,21 @@
   hosts: test_resources_debian
   gather_facts: false
   tasks:
+    - name: stat the generated APT configuration
+      ansible.builtin.stat:
+        path: /etc/apt/apt.conf.d/90ansible-molecule-apt-conf
+      register: _apt_conf_stat
+
+    - name: assert the generated APT configuration permissions and ownership
+      ansible.builtin.assert:
+        that:
+          - _apt_conf_stat.stat.exists
+          - _apt_conf_stat.stat.mode == '0644'
+          - _apt_conf_stat.stat.pw_name == 'root'
+          - _apt_conf_stat.stat.gr_name == 'root'
+        fail_msg: "unexpected apt_conf file metadata"
+        quiet: true
+
     - name: collect the generated APT configuration
       ansible.builtin.slurp:
         src: /etc/apt/apt.conf.d/90ansible-molecule-apt-conf
@@ -23,4 +38,18 @@
             'Unattended-Upgrade::Origins-Pattern:: "origin=Debian,codename=trixie-security";'
             in _apt_conf_content
         fail_msg: "unexpected apt.conf content: {{ _apt_conf_content }}"
+        quiet: true
+
+    - name: validate the generated configuration with apt-config dump
+      ansible.builtin.command:
+        argv: [apt-config, -c, /etc/apt/apt.conf.d/90ansible-molecule-apt-conf, dump]
+      register: _apt_conf_dump
+      changed_when: false
+
+    - name: assert apt-config parses the rendered directives
+      ansible.builtin.assert:
+        that:
+          - "'Acquire::ForceIPv4 \"true\";' in _apt_conf_dump.stdout"
+          - "'Acquire::http::Proxy \"http://proxy.example:3128\";' in _apt_conf_dump.stdout"
+        fail_msg: "apt-config dump did not include expected directives:\n{{ _apt_conf_dump.stdout }}"
         quiet: true

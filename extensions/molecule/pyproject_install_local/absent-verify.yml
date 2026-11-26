@@ -21,10 +21,11 @@
 - name: verify the pyproject_install local teardown on the controller
   hosts: localhost
   gather_facts: false
+  become: false
   tasks:
     - name: collect the fixture project
       ansible.builtin.stat:
-        path: /tmp/molecule-ak1ra-general-pyproject-local
+        path: "/tmp/molecule-ak1ra-general-pyproject-local-{{ _molecule_checkout_id }}"
       register: _pyproject_install_local_fixture_absent
 
     - name: assert the fixture project is gone

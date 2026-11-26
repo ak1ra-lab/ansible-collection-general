@@ -57,10 +57,11 @@
 - name: verify the fixture wheel on the controller
   hosts: localhost
   gather_facts: false
+  become: false
   tasks:
     - name: collect the built wheel
       ansible.builtin.find:
-        paths: /tmp/molecule-ak1ra-general-pyproject-local/fixture/dist
+        paths: "/tmp/molecule-ak1ra-general-pyproject-local-{{ _molecule_checkout_id }}/fixture/dist"
         patterns: "*.whl"
       register: _pyproject_install_wheels
 

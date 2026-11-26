@@ -1,13 +1,11 @@
 ---
-# apt_repository_debian - shared preparation and the legacy .list fixture
-# removed by the role. The role itself installs python3-debian when missing.
-
 - name: run the shared container preparation
-  import_playbook: ../shared/prepare.yml
+  ansible.builtin.import_playbook: ../shared/prepare.yml
 
-- name: seed the legacy source and exercise the dependency install
-  hosts: test_resources_debian
-  gather_facts: false
+- name: remove python3-debian and seed legacy source fixture
+  hosts: test_resources
+  gather_facts: true
+  become: false
   tasks:
     - name: remove python3-debian so the role exercises its dependency install
       ansible.builtin.apt:
@@ -15,7 +13,8 @@
         state: absent
         purge: true
 
-    - name: seed a legacy sources.list.d entry
+    - name: seed a legacy sources.list.d entry on Debian hosts
+      when: ansible_facts['distribution'] == 'Debian'
       ansible.builtin.copy:
         content: |
           # Molecule fixture: a legacy pre-DEB822 entry removed by apt_repository.

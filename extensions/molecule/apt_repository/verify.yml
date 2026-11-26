@@ -1,16 +1,19 @@
 ---
 - name: verify the PostgreSQL PGDG repository
-  hosts: test_resources_debian
+  hosts: test_resources
   gather_facts: true
+  become: false
   tasks:
     - name: collect the PGDG source, pinning, and unattended files
       ansible.builtin.slurp:
-        src: "{{ item }}"
+        src: "{{ path }}"
       register: _apt_repository_pgdg_files
       loop:
         - /etc/apt/sources.list.d/pgdg.sources
         - /etc/apt/preferences.d/90pgdg
         - /etc/apt/apt.conf.d/90unattended-upgrades-pgdg
+      loop_control:
+        loop_var: path
 
     - name: decode the PGDG configuration files
       ansible.builtin.set_fact:
@@ -58,12 +61,14 @@
         fail_msg: "the PGDG keyring was not installed correctly"
         quiet: true
 
-    - name: assert the legacy PGDG .list was removed
+    - name: collect the legacy PGDG .list path on Debian hosts
+      when: ansible_facts['distribution'] == 'Debian'
       ansible.builtin.stat:
         path: /etc/apt/sources.list.d/pgdg.list
       register: _apt_repository_pgdg_legacy
 
-    - name: assert the legacy PGDG .list is gone
+    - name: assert the legacy PGDG .list is gone on Debian hosts
+      when: ansible_facts['distribution'] == 'Debian'
       ansible.builtin.assert:
         that:
           - not _apt_repository_pgdg_legacy.stat.exists
@@ -73,10 +78,10 @@
     - name: collect the APT package-file policy
       ansible.builtin.command:
         argv: [apt-cache, policy]
-      changed_when: false
       register: _apt_repository_pgdg_policy
+      changed_when: false
 
-    - name: assert the PGDG repository is visible to APT
+    - name: assert the PGDG repository is visible to APT without side_effect refresh
       ansible.builtin.assert:
         that:
           - "'apt.postgresql.org' in _apt_repository_pgdg_policy.stdout"
@@ -84,22 +89,21 @@
         fail_msg: "unexpected PGDG policy"
         quiet: true
 
-    - name: collect the python3-debian package state
-      ansible.builtin.command:
-        argv: [dpkg-query, -W, "-f=${Status}", python3-debian]
-      changed_when: false
-      register: _apt_repository_python_debian
+    - name: collect installed packages
+      ansible.builtin.package_facts:
+        manager: auto
 
     - name: assert the role installed its deb822 dependency
       ansible.builtin.assert:
         that:
-          - _apt_repository_python_debian.stdout is ansible.builtin.search('ok installed')
+          - "'python3-debian' in ansible_facts['packages']"
         fail_msg: "apt_repository must install python3-debian when missing"
         quiet: true
 
 - name: verify the deb-multimedia repository
   hosts: debian-13
   gather_facts: false
+  become: false
   tasks:
     - name: collect the deb-multimedia source file
       ansible.builtin.slurp:
@@ -130,8 +134,8 @@
     - name: collect the APT package-file policy
       ansible.builtin.command:
         argv: [apt-cache, policy]
-      changed_when: false
       register: _apt_repository_dmo_policy
+      changed_when: false
 
     - name: assert the deb-multimedia repository serves packages
       ansible.builtin.assert:
@@ -140,46 +144,47 @@
         fail_msg: "unexpected deb-multimedia policy"
         quiet: true
 
-    - name: collect the keyring package state
-      ansible.builtin.command:
-        argv: [dpkg-query, -W, "-f=${Status}", deb-multimedia-keyring]
-      changed_when: false
-      failed_when: false
-      register: _apt_repository_dmo_package
+    - name: collect installed packages on debian-13
+      ansible.builtin.package_facts:
+        manager: auto
 
     - name: assert the keyring package was not installed
       ansible.builtin.assert:
         that:
-          - _apt_repository_dmo_package.rc != 0
+          - "'deb-multimedia-keyring' not in ansible_facts['packages']"
         fail_msg: "apt_repository must not install the keyring package"
         quiet: true
 
-    - name: collect the global trusted key path
-      ansible.builtin.stat:
-        path: /etc/apt/trusted.gpg.d/deb-multimedia-keyring.asc
-      register: _apt_repository_dmo_global_key
+    - name: search /etc/apt/trusted.gpg.d for any deb-multimedia key
+      ansible.builtin.find:
+        paths: /etc/apt/trusted.gpg.d
+        patterns: "*deb-multimedia*"
+      register: _apt_repository_dmo_global_keys
 
-    - name: assert the global trusted key was not installed
+    - name: assert no global trusted.gpg.d key was created
       ansible.builtin.assert:
         that:
-          - not _apt_repository_dmo_global_key.stat.exists
+          - _apt_repository_dmo_global_keys.matched == 0
         fail_msg: "extracting a keyring must not create a trusted.gpg.d key"
         quiet: true
 
-    - name: assert pinning and unattended policy are disabled for deb-multimedia
+    - name: collect disabled pinning and unattended policy paths for deb-multimedia
       ansible.builtin.stat:
-        path: "{{ item }}"
+        path: "{{ path }}"
       register: _apt_repository_dmo_disabled
       loop:
         - /etc/apt/preferences.d/90deb-multimedia-org
         - /etc/apt/apt.conf.d/90unattended-upgrades-deb-multimedia-org
+      loop_control:
+        loop_var: path
 
     - name: assert the disabled deb-multimedia artifacts are absent
       ansible.builtin.assert:
         that:
-          - not item.stat.exists
-        fail_msg: "{{ item.item }} must not exist"
+          - not result.stat.exists
+        fail_msg: "{{ result.path }} must not exist"
         quiet: true
       loop: "{{ _apt_repository_dmo_disabled.results }}"
       loop_control:
-        label: "{{ item.item }}"
+        loop_var: result
+        label: "{{ result.path }}"

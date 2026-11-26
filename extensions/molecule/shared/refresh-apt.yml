@@ -13,13 +13,3 @@
       ansible.builtin.command:
         argv: [apt-get, update]
       changed_when: false
-      register: _molecule_apt_update
-
-    - name: assert the APT update succeeds
-      ansible.builtin.assert:
-        that:
-          - _molecule_apt_update.rc == 0
-        fail_msg: >-
-          apt-get update failed:
-          {{ _molecule_apt_update.stderr }}
-        quiet: true

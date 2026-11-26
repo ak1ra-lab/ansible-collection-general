@@ -8,7 +8,7 @@
   vars:
     pyproject_install_source: local
     pyproject_install_package_name: molecule-fixture
-    pyproject_install_local_project_root: /tmp/molecule-ak1ra-general-pyproject-local/fixture
+    pyproject_install_local_project_root: "/tmp/molecule-ak1ra-general-pyproject-local-{{ _molecule_checkout_id }}/fixture"
     pyproject_install_venv_dir: /tmp/molecule-ak1ra-general-pyproject-local/venv
     pyproject_install_remote_tmp_dir: /tmp
   tasks:

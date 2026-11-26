@@ -8,6 +8,7 @@
 scenario:
   test_sequence:
     - dependency
+    - syntax
     - destroy
     - create
     - prepare

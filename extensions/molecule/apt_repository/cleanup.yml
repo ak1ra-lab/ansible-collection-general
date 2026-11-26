@@ -1,13 +1,17 @@
 ---
 # The role has a real absent state, so cleanup exercises it instead of
-# duplicating the file list by hand.
+# duplicating the file list by hand. ignore_unreachable tolerates running
+# before containers exist (e.g. molecule destroy or check).
 
 - name: remove the PostgreSQL PGDG repository
-  hosts: test_resources_debian
+  hosts: test_resources
   gather_facts: true
+  become: false
+  ignore_unreachable: true
   vars:
     apt_repository_name: pgdg
     apt_repository_state: absent
+    apt_repository_refresh_cache: false
     apt_repository_keyring:
       dest: /etc/apt/keyrings/postgresql-pgdg.asc
     apt_repository_pinning: []
@@ -20,9 +24,12 @@
 - name: remove the deb-multimedia repository
   hosts: debian-13
   gather_facts: true
+  become: false
+  ignore_unreachable: true
   vars:
     apt_repository_name: deb-multimedia-org
     apt_repository_state: absent
+    apt_repository_refresh_cache: false
     apt_repository_keyring:
       dest: /etc/apt/keyrings/deb-multimedia.gpg
     apt_repository_pinning: []

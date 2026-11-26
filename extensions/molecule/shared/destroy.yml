@@ -8,6 +8,14 @@
     _molecule_container_runtime: "{{ lookup('ansible.builtin.env', 'MOLECULE_CONTAINER_RUNTIME') | default('podman', true) }}"
     _molecule_container_group: "{{ lookup('ansible.builtin.env', 'MOLECULE_CONTAINER_GROUP') | default('test_resources_debian', true) }}"
   tasks:
+    - name: assert the selected container runtime is supported
+      ansible.builtin.assert:
+        that:
+          - _molecule_container_runtime in ['podman', 'docker']
+        fail_msg: >-
+          MOLECULE_CONTAINER_RUNTIME must be 'podman' or 'docker',
+          got '{{ _molecule_container_runtime }}'
+
     - name: remove containers with podman
       when: _molecule_container_runtime == 'podman'
       containers.podman.podman_container:
