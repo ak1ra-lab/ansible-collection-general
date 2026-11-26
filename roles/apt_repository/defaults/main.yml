@@ -1,9 +1,9 @@
 ---
 # roles/apt_repository
 
-# Basename used for the DEB822 source, the pinning file, and the
-# unattended-upgrades file.
-apt_repository_name: ""
+# Required variable (no default): basename used for the DEB822 source, the
+# pinning file, and the unattended-upgrades file.
+# apt_repository_name: ""
 
 apt_repository_state: present
 apt_repository_enabled: true

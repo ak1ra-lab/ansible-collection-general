@@ -1,4 +1,9 @@
 ---
+- name: gather required host facts when not already gathered
+  when:
+    - ansible_facts['os_family'] is not defined or ansible_facts['pkg_mgr'] is not defined
+  ansible.builtin.setup: {}
+
 - name: assert the target platform is supported
   ansible.builtin.assert:
     that:
@@ -20,7 +25,7 @@
   ansible.builtin.assert:
     that:
       - (apt_repository_name | length) > 0
-      - apt_repository_name is match('^[A-Za-z0-9_.-]+$')
+      - apt_repository_name is ansible.builtin.match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
       - (apt_repository_state == 'absent') or ((apt_repository_uris | length) > 0)
       - >-
         (apt_repository_state == 'absent') or
@@ -43,7 +48,7 @@
   ansible.builtin.assert:
     that:
       - >-
-        (apt_repository_keyring.keys() | list | difference(
+        (apt_repository_keyring.keys() | list | ansible.builtin.difference(
           _apt_repository_keyring_options
         ) | length) == 0
     fail_msg: >-
@@ -56,7 +61,7 @@
   ansible.builtin.assert:
     that:
       - >-
-        (apt_repository_unattended_upgrades.keys() | list | difference(
+        (apt_repository_unattended_upgrades.keys() | list | ansible.builtin.difference(
           _apt_repository_unattended_upgrades_options
         ) | length) == 0
       - (apt_repository_unattended_upgrades.origins_patterns | default([]) | length) > 0
@@ -95,7 +100,7 @@
     group: "{{ apt_repository_keyring.group | default('root') }}"
   environment: "{{ _apt_repository_proxy_env }}"
   register: _apt_repository_keyring_result
-  until: _apt_repository_keyring_result is succeeded
+  until: _apt_repository_keyring_result is ansible.builtin.succeeded
   retries: "{{ apt_repository_keyring_retries | int }}"
   delay: "{{ apt_repository_keyring_retry_delay | int }}"
 
@@ -136,7 +141,7 @@
   ansible.builtin.deb822_repository:
     name: "{{ apt_repository_name }}"
     state: absent
-  register: _apt_repository_source
+  register: _apt_repository_source_removed
 
 - name: remove the repository keyring
   when:
@@ -154,7 +159,8 @@
   when:
     - apt_repository_refresh_cache | ansible.builtin.bool
     - >-
-      (_apt_repository_source.changed | default(false)) or
+      ((_apt_repository_source | default({})).changed | default(false)) or
+      ((_apt_repository_source_removed | default({})).changed | default(false)) or
       ((_apt_repository_legacy | default({})).changed | default(false)) or
       ((_apt_repository_keyring_result | default({})).changed | default(false)) or
       ((_apt_repository_keyring_removed | default({})).changed | default(false))
@@ -169,14 +175,12 @@
     path: "{{ apt_repository_pinning_file }}"
     state: present
     entries: "{{ apt_repository_pinning }}"
-  register: _apt_repository_pinning_result
 
 - name: remove the APT preferences file when pinning is disabled
   when: (apt_repository_state == 'absent') or ((apt_repository_pinning | length) == 0)
   ak1ra_lab.general.apt_preference:
     path: "{{ apt_repository_pinning_file }}"
     state: absent
-  register: _apt_repository_pinning_removed
 
 - name: manage the unattended-upgrades origins pattern
   when:
@@ -186,11 +190,9 @@
     path: "{{ apt_repository_unattended_upgrades_file }}"
     state: present
     origins_patterns: "{{ apt_repository_unattended_upgrades.origins_patterns }}"
-  register: _apt_repository_unattended_result
 
 - name: remove the unattended-upgrades origins pattern when disabled
   when: (apt_repository_state == 'absent') or ((apt_repository_unattended_upgrades | length) == 0)
   ak1ra_lab.general.apt_unattended_upgrades:
     path: "{{ apt_repository_unattended_upgrades_file }}"
     state: absent
-  register: _apt_repository_unattended_removed

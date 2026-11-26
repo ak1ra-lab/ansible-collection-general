@@ -1,3 +1,4 @@
+---
 argument_specs:
   main:
     short_description: Manage a third-party APT repository without installing its packages
@@ -17,7 +18,8 @@ argument_specs:
         description:
           - Repository basename. Used for the DEB822 file, the pinning file,
             the unattended-upgrades file, and the legacy .list cleanup.
-          - Must contain only letters, digits, hyphen, underscore, and period.
+          - Must start with a letter or digit and contain only letters, digits,
+            hyphen, and underscore.
         type: str
         required: true
       apt_repository_state:
