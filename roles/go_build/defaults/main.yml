@@ -4,10 +4,10 @@
 #   go_build_output_name: "project"
 
 # git + go build options
-go_build_repo_url: ""
+# go_build_repo_url: ""
 go_build_repo_version: "HEAD"
 go_build_package: "."
-go_build_output_name: ""
+# go_build_output_name: ""
 go_build_static: true
 go_build_ldflags: "-s -w"
 

@@ -60,8 +60,9 @@ install directly from an index.
 Facts and outputs
 -----------------
 
-- ``go_build_binary_path``, ``go_build_repo_dir``, and
-  ``go_build_stamp_path`` are exposed for follow-up tasks.
+- ``go_build_binary_path``, ``go_build_resolved_repo_dir``,
+  ``go_build_resolved_chdir``, and ``go_build_stamp_path`` are exposed for
+  follow-up tasks.
 - ``cpu_info`` exposes ``ansible_facts['cpu']``, including ``flags``,
   ``microarch_levels``, and ``microarch_level``. ``github_releases_info``
   accepts that level through ``asset_microarch`` when a repository publishes

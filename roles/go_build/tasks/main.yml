@@ -2,210 +2,199 @@
 - name: assert required go_build variables are set
   ansible.builtin.assert:
     that:
+      - go_build_repo_url is defined
       - go_build_repo_url | length > 0
+      - go_build_output_name is defined
       - go_build_output_name | length > 0
     fail_msg: "go_build_repo_url and go_build_output_name must be set"
 
-# Role parameters outrank set_fact: keep the derived paths in private facts so
-# go_build_repo_dir/go_build_chdir cannot be shadowed, then publish the final
-# values after the build for the caller.
+# Derive controller-local checkout and output paths into internal variables and
+# publish resolved paths under dedicated fact names so input defaults are never
+# shadowed across multiple go_build invocations in the same play.
 - name: derive the go_build checkout and output paths
   vars:
-    go_build_repo_scp_target: >-
+    __go_build_scp_target: >-
       {{
         go_build_repo_url.split('@', 1)[1]
         if '@' in go_build_repo_url
         else go_build_repo_url
       }}
-    go_build_repo_url_normalized: >-
+    __go_build_url_normalized: >-
       {{
         go_build_repo_url
         if '://' in go_build_repo_url
         else (
           'ssh://'
           ~ (go_build_repo_url.split('@', 1)[0] ~ '@' if '@' in go_build_repo_url else '')
-          ~ go_build_repo_scp_target.split(':', 1)[0]
+          ~ __go_build_scp_target.split(':', 1)[0]
           ~ '/'
-          ~ go_build_repo_scp_target.split(':', 1)[1]
+          ~ __go_build_scp_target.split(':', 1)[1]
+          if ':' in __go_build_scp_target
+          else 'file://' ~ go_build_repo_url
         )
       }}
-    go_build_repo_dir_derived: >-
+    __go_build_repo_host: >-
       {{
-        go_build_base_dir
-        ~ '/src/'
-        ~ (go_build_repo_url_normalized | ansible.builtin.urlsplit('hostname'))
-        ~ '/'
-        ~ (
-          go_build_repo_url_normalized
-          | ansible.builtin.urlsplit('path')
-          | ansible.builtin.regex_replace('^/+', '')
-          | ansible.builtin.regex_replace('/+$', '')
-          | ansible.builtin.regex_replace('\.git$', '')
-        )
+        (__go_build_url_normalized | ansible.builtin.urlsplit('hostname'))
+        | default('local', true)
+      }}
+    __go_build_repo_path: >-
+      {{
+        __go_build_url_normalized
+        | ansible.builtin.urlsplit('path')
+        | ansible.builtin.regex_replace('^/+', '')
+        | ansible.builtin.regex_replace('/+$', '')
+        | ansible.builtin.regex_replace('\.git$', '')
+      }}
+    __go_build_repo_dir_derived: >-
+      {{
+        [go_build_base_dir, 'src', __go_build_repo_host, __go_build_repo_path]
+        | ansible.builtin.path_join
       }}
   ansible.builtin.set_fact:
-    _go_build_repo_dir: >-
+    __go_build_repo_dir: >-
       {{
         go_build_repo_dir
         if go_build_repo_dir | length > 0
-        else go_build_repo_dir_derived
+        else __go_build_repo_dir_derived
       }}
-    _go_build_binary_path: "{{ go_build_base_dir }}/bin/{{ go_build_output_name }}"
-    _go_build_stamp_path: "{{ go_build_base_dir }}/.{{ go_build_output_name }}.build-meta"
+    __go_build_binary_path: "{{ [go_build_base_dir, 'bin', go_build_output_name] | ansible.builtin.path_join }}"
+    __go_build_stamp_path: "{{ [go_build_base_dir, '.' ~ go_build_output_name ~ '.build-meta'] | ansible.builtin.path_join }}"
 
 - name: derive the absolute go_build working directory
   ansible.builtin.set_fact:
-    _go_build_chdir: >-
+    __go_build_chdir: >-
       {{
-        _go_build_repo_dir
-        ~ ('/' ~ go_build_chdir if go_build_chdir | length > 0 else '')
+        [__go_build_repo_dir, go_build_chdir] | ansible.builtin.path_join
+        if go_build_chdir | length > 0
+        else __go_build_repo_dir
       }}
 
-- name: verify go binary is available on localhost
-  ansible.builtin.command:
-    argv:
-      - go
-      - version
+- name: build the Go binary on localhost
+  become: false
   delegate_to: localhost
   run_once: true
-  changed_when: false
+  block:
+    - name: verify go binary is available on localhost
+      ansible.builtin.command:
+        argv:
+          - go
+          - version
+      check_mode: false
+      changed_when: false
 
-- name: ensure go_build directories exist on localhost
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    mode: "0755"
-  loop:
-    - "{{ go_build_base_dir }}"
-    - "{{ go_build_base_dir }}/bin"
-    - "{{ _go_build_repo_dir | ansible.builtin.dirname }}"
-    - "{{ go_build_gopath }}"
-    - "{{ go_build_gomodcache }}"
-    - "{{ go_build_gocache }}"
-  delegate_to: localhost
-  run_once: true
+    - name: ensure go_build directories exist on localhost
+      ansible.builtin.file:
+        path: "{{ directory }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ go_build_base_dir }}"
+        - "{{ [go_build_base_dir, 'bin'] | ansible.builtin.path_join }}"
+        - "{{ __go_build_repo_dir | ansible.builtin.dirname }}"
+        - "{{ go_build_gopath }}"
+        - "{{ go_build_gomodcache }}"
+        - "{{ go_build_gocache }}"
+      loop_control:
+        loop_var: directory
 
-- name: stat built binary on localhost
-  ansible.builtin.stat:
-    path: "{{ _go_build_binary_path }}"
-  register: go_build_binary_stat
-  delegate_to: localhost
-  run_once: true
+    - name: stat built binary on localhost
+      ansible.builtin.stat:
+        path: "{{ __go_build_binary_path }}"
+      register: __go_build_binary_stat
 
-- name: stat go_build metadata on localhost
-  ansible.builtin.stat:
-    path: "{{ _go_build_stamp_path }}"
-  register: go_build_stamp_stat
-  delegate_to: localhost
-  run_once: true
+    - name: stat go_build metadata on localhost
+      ansible.builtin.stat:
+        path: "{{ __go_build_stamp_path }}"
+      register: __go_build_stamp_stat
 
-- name: read go_build metadata on localhost
-  when: go_build_stamp_stat.stat.exists
-  ansible.builtin.slurp:
-    src: "{{ _go_build_stamp_path }}"
-  register: go_build_stamp_content
-  delegate_to: localhost
-  run_once: true
+    - name: read go_build metadata on localhost
+      when: __go_build_stamp_stat.stat.exists
+      ansible.builtin.slurp:
+        src: "{{ __go_build_stamp_path }}"
+      register: __go_build_stamp_content
 
-- name: clone go_build repository on localhost
-  ansible.builtin.git:
-    repo: "{{ go_build_repo_url }}"
-    dest: "{{ _go_build_repo_dir }}"
-    version: "{{ go_build_repo_version }}"
-    force: false
-  register: go_build_git_result
-  delegate_to: localhost
-  run_once: true
+    - name: clone go_build repository on localhost
+      ansible.builtin.git:
+        repo: "{{ go_build_repo_url }}"
+        dest: "{{ __go_build_repo_dir }}"
+        version: "{{ go_build_repo_version }}"
+        force: false
+      register: __go_build_git_result
 
-- name: resolve checked out go_build commit on localhost
-  ansible.builtin.command:
-    argv:
-      - git
-      - rev-parse
-      - HEAD
-    chdir: "{{ _go_build_repo_dir }}"
-  register: go_build_repo_head
-  delegate_to: localhost
-  run_once: true
-  changed_when: false
+    - name: compute go_build expected stamp and build decision
+      ansible.builtin.set_fact:
+        __go_build_expected_stamp: |
+          repo_url={{ go_build_repo_url }}
+          repo_version={{ go_build_repo_version }}
+          repo_commit={{ __go_build_git_result.after | default('') }}
+          package={{ go_build_package }}
+          output={{ go_build_output_name }}
+          chdir={{ __go_build_chdir }}
+          goos={{ go_build_goos }}
+          goarch={{ go_build_goarch }}
+          static={{ go_build_static | ansible.builtin.bool }}
+          ldflags={{ go_build_ldflags }}
 
-- name: set go_build expected stamp
-  ansible.builtin.set_fact:
-    go_build_expected_stamp: |
-      repo_url={{ go_build_repo_url }}
-      repo_version={{ go_build_repo_version }}
-      repo_commit={{ go_build_repo_head.stdout | trim }}
-      package={{ go_build_package }}
-      output={{ go_build_output_name }}
-      chdir={{ _go_build_chdir }}
-      goos={{ go_build_goos }}
-      goarch={{ go_build_goarch }}
-      static={{ go_build_static }}
-      ldflags={{ go_build_ldflags }}
+    - name: determine whether go_build should run
+      ansible.builtin.set_fact:
+        __go_build_needs_build: >-
+          {{
+            (not __go_build_binary_stat.stat.exists)
+            or (not __go_build_stamp_stat.stat.exists)
+            or (__go_build_git_result is ansible.builtin.changed)
+            or ((__go_build_stamp_content.content | default('') | ansible.builtin.b64decode | trim) != (__go_build_expected_stamp | trim))
+          }}
 
-- name: determine whether go_build should run
-  ansible.builtin.set_fact:
-    go_build_needs_build: >-
-      {{
-        (not go_build_binary_stat.stat.exists)
-        or (not go_build_stamp_stat.stat.exists)
-        or go_build_git_result.changed
-        or ((go_build_stamp_content.content | default('') | ansible.builtin.b64decode | trim) != (go_build_expected_stamp | trim))
-      }}
+    # No native Ansible module builds Go binaries; idempotency is gated by the
+    # metadata stamp and binary existence check above.
+    - name: execute go build command on localhost
+      when: __go_build_needs_build | ansible.builtin.bool
+      ansible.builtin.command:
+        argv:
+          - go
+          - build
+          - -trimpath
+          - -ldflags
+          - "{{ go_build_ldflags }}"
+          - -o
+          - "{{ __go_build_binary_path }}"
+          - "{{ go_build_package }}"
+        chdir: "{{ __go_build_chdir }}"
+      environment:
+        CGO_ENABLED: "{{ '0' if (go_build_static | ansible.builtin.bool) else '1' }}"
+        GOOS: "{{ go_build_goos }}"
+        GOARCH: "{{ go_build_goarch }}"
+        GOPATH: "{{ go_build_gopath }}"
+        GOMODCACHE: "{{ go_build_gomodcache }}"
+        GOCACHE: "{{ go_build_gocache }}"
+      changed_when: true
 
-- name: execute go build command on localhost
-  when: go_build_needs_build
-  ansible.builtin.command:
-    argv:
-      - go
-      - build
-      - -trimpath
-      - -ldflags
-      - "{{ go_build_ldflags }}"
-      - -o
-      - "{{ _go_build_binary_path }}"
-      - "{{ go_build_package }}"
-    chdir: "{{ _go_build_chdir }}"
-  environment:
-    CGO_ENABLED: "{{ '0' if go_build_static else '1' }}"
-    GOOS: "{{ go_build_goos }}"
-    GOARCH: "{{ go_build_goarch }}"
-    GOPATH: "{{ go_build_gopath }}"
-    GOMODCACHE: "{{ go_build_gomodcache }}"
-    GOCACHE: "{{ go_build_gocache }}"
-  delegate_to: localhost
-  run_once: true
-  changed_when: true
+    - name: verify built binary path exists on localhost
+      when: not ansible_check_mode
+      ansible.builtin.stat:
+        path: "{{ __go_build_binary_path }}"
+      register: __go_build_built_binary_stat
 
-- name: verify built binary path exists on localhost
-  ansible.builtin.stat:
-    path: "{{ _go_build_binary_path }}"
-  register: go_build_built_binary_stat
-  delegate_to: localhost
-  run_once: true
+    - name: assert expected binary was built on localhost
+      when: not ansible_check_mode
+      ansible.builtin.assert:
+        that:
+          - __go_build_built_binary_stat.stat.exists
+        fail_msg: >-
+          go build did not produce {{ __go_build_binary_path }};
+          verify go_build_output_name and go_build_package are correct
 
-- name: assert expected binary was built on localhost
-  ansible.builtin.assert:
-    that:
-      - go_build_built_binary_stat.stat.exists
-    fail_msg: >-
-      go build did not produce {{ _go_build_binary_path }};
-      verify go_build_output_name and go_build_package are correct
-  delegate_to: localhost
-  run_once: true
-
-- name: record go_build metadata on localhost
-  when: go_build_needs_build
-  ansible.builtin.copy:
-    content: "{{ go_build_expected_stamp | trim }}\n"
-    dest: "{{ _go_build_stamp_path }}"
-    mode: "0644"
-  delegate_to: localhost
-  run_once: true
+    - name: record go_build metadata on localhost
+      when: __go_build_needs_build | ansible.builtin.bool
+      ansible.builtin.copy:
+        content: "{{ __go_build_expected_stamp | trim }}\n"
+        dest: "{{ __go_build_stamp_path }}"
+        mode: "0644"
 
 - name: publish the go_build output paths
   ansible.builtin.set_fact:
-    go_build_repo_dir: "{{ _go_build_repo_dir }}"
-    go_build_chdir: "{{ _go_build_chdir }}"
-    go_build_binary_path: "{{ _go_build_binary_path }}"
-    go_build_stamp_path: "{{ _go_build_stamp_path }}"
+    go_build_resolved_repo_dir: "{{ __go_build_repo_dir }}"
+    go_build_resolved_chdir: "{{ __go_build_chdir }}"
+    go_build_binary_path: "{{ __go_build_binary_path }}"
+    go_build_stamp_path: "{{ __go_build_stamp_path }}"
