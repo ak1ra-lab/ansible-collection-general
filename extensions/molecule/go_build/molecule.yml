@@ -1,5 +1,14 @@
 ---
-# go_build scenario - build a fixture Go module from a local git repository
-# on the controller; the role never needs network access.
-#
-# The scenario inherits the shared test sequence from extensions/molecule/config.yml.
+# go_build scenario - build fixture Go modules from a local git repository
+# on the controller; the role runs exclusively on localhost and needs no
+# test containers or network access.
+scenario:
+  test_sequence:
+    - dependency
+    - syntax
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - cleanup
+    - verify absent-verify.yml

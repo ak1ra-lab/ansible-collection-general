@@ -4,15 +4,18 @@
 - name: verify the go_build teardown
   hosts: localhost
   gather_facts: false
+  become: false
+  vars:
+    _go_build_work_root: "/tmp/molecule-ak1ra-general-go-build-{{ _molecule_checkout_id }}"
   tasks:
     - name: collect the fixture build tree
       ansible.builtin.stat:
-        path: /tmp/molecule-ak1ra-general-go-build
+        path: "{{ _go_build_work_root }}"
       register: _go_build_teardown
 
     - name: assert the fixture build tree is gone
       ansible.builtin.assert:
         that:
           - not _go_build_teardown.stat.exists
-        fail_msg: "/tmp/molecule-ak1ra-general-go-build must be removed"
+        fail_msg: "{{ _go_build_work_root }} must be removed"
         quiet: true

@@ -1,29 +1,51 @@
 ---
-# go_build scenario - build the fixture module from its local git repository.
-# The role runs on the controller for the actual build, so the play targets
-# the managed hosts like a real playbook would.
+# go_build scenario - build both a subdirectory command and a second root
+# invocation in the same play to verify go_build_chdir resolution, file://
+# checkout path derivation, and non-shadowing output facts.
 
-- name: build the fixture module with go_build
-  hosts: test_resources_debian
+- name: build the fixture modules with go_build
+  hosts: localhost
   gather_facts: false
+  become: false
+  vars:
+    _go_build_work_root: "/tmp/molecule-ak1ra-general-go-build-{{ _molecule_checkout_id }}"
   tasks:
-    - name: build the fixture module
+    - name: build the subdirectory fixture module
       ansible.builtin.include_role:
         name: ak1ra_lab.general.go_build
       vars:
-        go_build_repo_url: file:///tmp/molecule-ak1ra-general-go-build/fixture
-        go_build_repo_dir: /tmp/molecule-ak1ra-general-go-build/src
-        go_build_base_dir: /tmp/molecule-ak1ra-general-go-build
+        go_build_repo_url: "file://{{ _go_build_work_root }}/fixture"
+        go_build_repo_dir: "{{ _go_build_work_root }}/src"
+        go_build_base_dir: "{{ _go_build_work_root }}"
         go_build_output_name: fixture
-        # Role parameter: the role must resolve it against the checkout
-        # directory, not leave it relative to the playbook.
         go_build_chdir: cmd/fixture
 
-    - name: assert the role published the absolute output paths
+    - name: assert the role published the resolved output paths
       ansible.builtin.assert:
         that:
-          - go_build_chdir == '/tmp/molecule-ak1ra-general-go-build/src/cmd/fixture'
-          - go_build_binary_path == '/tmp/molecule-ak1ra-general-go-build/bin/fixture'
+          - go_build_resolved_repo_dir == _go_build_work_root ~ '/src'
+          - go_build_resolved_chdir == _go_build_work_root ~ '/src/cmd/fixture'
+          - go_build_binary_path == _go_build_work_root ~ '/bin/fixture'
         fail_msg: >-
           go_build did not publish the resolved checkout and output paths.
+        quiet: true
+
+    - name: build the root fixture module in the same play with URL-derived repo_dir
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.go_build
+      vars:
+        go_build_repo_url: "file://{{ _go_build_work_root }}/fixture"
+        go_build_base_dir: "{{ _go_build_work_root }}"
+        go_build_output_name: fixture-root
+
+    - name: assert the second invocation did not inherit shadowed defaults
+      ansible.builtin.assert:
+        that:
+          - "'/src/local/' in go_build_resolved_repo_dir"
+          - "'/src/None/' not in go_build_resolved_repo_dir"
+          - go_build_resolved_chdir == go_build_resolved_repo_dir
+          - go_build_binary_path == _go_build_work_root ~ '/bin/fixture-root'
+        fail_msg: >-
+          second go_build invocation resolved unexpected paths:
+          repo={{ go_build_resolved_repo_dir }} chdir={{ go_build_resolved_chdir }}
         quiet: true

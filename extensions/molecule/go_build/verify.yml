@@ -1,39 +1,57 @@
 ---
-# go_build scenario - assert the built binary and its build stamp.  The
-# artifacts live on the controller, so the play runs there.
+# go_build scenario - assert the built binaries and build stamps on the controller.
 
 - name: verify the converged go_build state
   hosts: localhost
   gather_facts: false
+  become: false
   vars:
-    _go_build_binary: /tmp/molecule-ak1ra-general-go-build/bin/fixture
-    _go_build_stamp: /tmp/molecule-ak1ra-general-go-build/.fixture.build-meta
+    _go_build_work_root: "/tmp/molecule-ak1ra-general-go-build-{{ _molecule_checkout_id }}"
+    _go_build_binary: "{{ _go_build_work_root }}/bin/fixture"
+    _go_build_root_binary: "{{ _go_build_work_root }}/bin/fixture-root"
+    _go_build_stamp: "{{ _go_build_work_root }}/.fixture.build-meta"
   tasks:
-    - name: collect the built binary
+    - name: collect the built binary stats
       ansible.builtin.stat:
-        path: "{{ _go_build_binary }}"
-      register: _go_build_binary_stat
+        path: "{{ binary_path }}"
+      register: _go_build_binary_stats
+      loop:
+        - "{{ _go_build_binary }}"
+        - "{{ _go_build_root_binary }}"
+      loop_control:
+        loop_var: binary_path
 
-    - name: assert the binary exists and is executable
+    - name: assert both binaries exist and are executable
       ansible.builtin.assert:
         that:
-          - _go_build_binary_stat.stat.exists
-          - _go_build_binary_stat.stat.executable
-        fail_msg: "go_build did not produce an executable binary"
+          - item.stat.exists
+          - item.stat.executable
+        fail_msg: "go_build did not produce an executable binary at {{ item.binary_path }}"
         quiet: true
+      loop: "{{ _go_build_binary_stats.results }}"
+      loop_control:
+        label: "{{ item.binary_path }}"
 
-    - name: run the built binary
+    - name: run the cmd/fixture binary
       ansible.builtin.command:
         argv: ["{{ _go_build_binary }}"]
-      changed_when: false
       register: _go_build_run
+      changed_when: false
 
-    - name: assert the binary is the fixture module
+    - name: run the root binary
+      ansible.builtin.command:
+        argv: ["{{ _go_build_root_binary }}"]
+      register: _go_build_root_run
+      changed_when: false
+
+    - name: assert each binary matches its respective package
       ansible.builtin.assert:
         that:
-          - "'molecule go_build fixture ok' in _go_build_run.stdout"
+          - (_go_build_run.stdout | trim) == 'molecule go_build cmd/fixture ok'
+          - (_go_build_root_run.stdout | trim) == 'molecule go_build root ok'
         fail_msg: >-
-          unexpected binary output: {{ _go_build_run.stdout }}
+          unexpected binary outputs: cmd={{ _go_build_run.stdout | trim }}
+          root={{ _go_build_root_run.stdout | trim }}
         quiet: true
 
     - name: collect the build stamp
@@ -41,11 +59,12 @@
         src: "{{ _go_build_stamp }}"
       register: _go_build_stamp_content
 
-    - name: assert the stamp records the build inputs
+    - name: assert the stamp records the build inputs including chdir
       ansible.builtin.assert:
         that:
-          - "'repo_url=file:///tmp/molecule-ak1ra-general-go-build/fixture' in (_go_build_stamp_content.content | ansible.builtin.b64decode)"
+          - "('repo_url=file://' ~ _go_build_work_root ~ '/fixture') in (_go_build_stamp_content.content | ansible.builtin.b64decode)"
           - "'output=fixture' in (_go_build_stamp_content.content | ansible.builtin.b64decode)"
+          - "('chdir=' ~ _go_build_work_root ~ '/src/cmd/fixture') in (_go_build_stamp_content.content | ansible.builtin.b64decode)"
           - "'goos=linux' in (_go_build_stamp_content.content | ansible.builtin.b64decode)"
         fail_msg: >-
           unexpected build stamp:

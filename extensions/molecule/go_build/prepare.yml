@@ -1,20 +1,17 @@
 ---
-# go_build scenario - shared container preparation plus the fixture git
-# repository on the controller.  The role builds on the controller
-# (`delegate_to: localhost`), so the fixture lives there too.
-
-- name: run the shared container preparation
-  import_playbook: ../shared/prepare.yml
+# go_build scenario - seed the fixture git repository on the controller.
 
 - name: seed the go_build fixture repository on the controller
   hosts: localhost
   gather_facts: false
+  become: false
   vars:
-    _go_build_fixture: /tmp/molecule-ak1ra-general-go-build/fixture
+    _go_build_work_root: "/tmp/molecule-ak1ra-general-go-build-{{ _molecule_checkout_id }}"
+    _go_build_fixture: "{{ _go_build_work_root }}/fixture"
   tasks:
     - name: remove a leftover fixture checkout
       ansible.builtin.file:
-        path: /tmp/molecule-ak1ra-general-go-build
+        path: "{{ _go_build_work_root }}"
         state: absent
 
     - name: create the fixture repository directory
@@ -23,7 +20,7 @@
         state: directory
         mode: "0755"
 
-    - name: write the fixture Go module
+    - name: write the root fixture Go module (distinct output from cmd/fixture)
       ansible.builtin.copy:
         dest: "{{ _go_build_fixture }}/main.go"
         mode: "0644"
@@ -33,7 +30,7 @@
           import "fmt"
 
           func main() {
-              fmt.Println("molecule go_build fixture ok")
+              fmt.Println("molecule go_build root ok")
           }
 
     - name: write the fixture go.mod
@@ -61,7 +58,7 @@
           import "fmt"
 
           func main() {
-              fmt.Println("molecule go_build fixture ok")
+              fmt.Println("molecule go_build cmd/fixture ok")
           }
 
     - name: initialize the fixture git repository

@@ -5,8 +5,9 @@
 - name: tear down the go_build fixtures
   hosts: localhost
   gather_facts: false
+  become: false
   tasks:
     - name: remove the fixture build tree
       ansible.builtin.file:
-        path: /tmp/molecule-ak1ra-general-go-build
+        path: "/tmp/molecule-ak1ra-general-go-build-{{ _molecule_checkout_id }}"
         state: absent
