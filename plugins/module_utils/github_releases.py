@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import ast
-import os
+import hashlib
 import platform
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
+from urllib.parse import quote
 
 API_BASE_URL = "https://api.github.com"
 API_ACCEPT = "application/vnd.github+json"
@@ -161,8 +162,9 @@ def split_repo(repo: str) -> tuple[str, str]:
 
 
 def build_release_api_url(repo: str, release_tag: str) -> str:
-    suffix = f"tags/{release_tag}" if release_tag else "latest"
-    return f"{API_BASE_URL}/repos/{repo}/releases/{suffix}"
+    owner, name = split_repo(repo)
+    suffix = f"tags/{quote(release_tag, safe='')}" if release_tag else "latest"
+    return f"{API_BASE_URL}/repos/{quote(owner, safe='')}/{quote(name, safe='')}/releases/{suffix}"
 
 
 def build_request_headers(token: str) -> dict[str, str]:
@@ -175,21 +177,21 @@ def build_request_headers(token: str) -> dict[str, str]:
     return headers
 
 
-def parse_os_release() -> dict[str, str]:
-    for path in ("/etc/os-release", "/usr/lib/os-release"):
-        if not os.path.exists(path):
+def parse_os_release(paths: Sequence[str] = ("/etc/os-release", "/usr/lib/os-release")) -> dict[str, str]:
+    for path in paths:
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                data = {}
+                for line in handle:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+
+                    key, value = line.split("=", 1)
+                    data[key.lower()] = value.strip().strip('"').strip("'")
+                return data
+        except OSError:
             continue
-
-        data = {}
-        with open(path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-
-                key, value = line.split("=", 1)
-                data[key.lower()] = value.strip().strip('"').strip("'")
-        return data
 
     return {}
 
@@ -204,16 +206,25 @@ def detect_local_platform_facts() -> dict[str, str]:
 
 
 def normalize_microarch(value: Any) -> str:
-    microarch = lower_string(value)
-    shorthand = re.compile(r"^v?([1-4])$")
-    match = shorthand.match(microarch)
+    microarch = lower_string(value).strip()
+    if not microarch:
+        return ""
+    match = re.match(r"^v?([1-4])$", microarch)
     if match:
         return f"x86-64-v{match.group(1)}"
+    if microarch not in MICROARCH_LEVEL_ALIASES:
+        allowed = ", ".join(MICROARCH_LEVEL_ALIASES)
+        raise ValueError(f"asset_microarch must be empty or one of {allowed} (shorthands v1..v4 are accepted)")
     return microarch
 
 
 def normalized_request_platform(
-    params: Mapping[str, Any],
+    *,
+    asset_os: str = "",
+    asset_arch: str = "",
+    asset_distro: str = "",
+    asset_libc: str = "",
+    asset_microarch: str = "",
     facts: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
     detected_facts = detect_local_platform_facts()
@@ -230,15 +241,19 @@ def normalized_request_platform(
     architecture = detected_facts["architecture"]
     distribution = detected_facts["distribution"]
 
-    requested_os = lower_string(params.get("asset_os")) or OS_FACT_MAP.get(system, "")
-    requested_arch = lower_string(params.get("asset_arch")) or ARCH_FACT_MAP.get(architecture, "")
-    requested_distro = lower_string(params.get("asset_distro")) or DISTRO_FACT_MAP.get(distribution, "")
+    requested_os = lower_string(asset_os).strip() or OS_FACT_MAP.get(system, "")
+    requested_arch = lower_string(asset_arch).strip() or ARCH_FACT_MAP.get(architecture, "")
 
-    requested_libc = lower_string(params.get("asset_libc"))
-    if not requested_libc and system == "linux":
-        requested_libc = LIBC_FACT_MAP.get(distribution, "gnu")
+    requested_distro = lower_string(asset_distro).strip()
+    if not requested_distro and requested_os == "linux" and system == "linux":
+        requested_distro = DISTRO_FACT_MAP.get(distribution, "")
 
-    requested_microarch = normalize_microarch(params.get("asset_microarch"))
+    requested_libc = lower_string(asset_libc).strip()
+    if not requested_libc and requested_os == "linux":
+        libc_key = requested_distro or (distribution if system == "linux" else "")
+        requested_libc = LIBC_FACT_MAP.get(libc_key, "gnu")
+
+    requested_microarch = normalize_microarch(asset_microarch)
 
     return {
         "requested_os": requested_os,
@@ -396,16 +411,37 @@ def prefer_specific_candidates(
     return specific_candidates or list(candidates)
 
 
+class NoMatchingAssetError(LookupError):
+    """Raised when asset selection leaves zero matching candidates."""
+
+    def __init__(self, message: str, candidates: Sequence[dict[str, Any]] = ()) -> None:
+        super().__init__(message)
+        self.candidates = list(candidates)
+
+
+class AmbiguousAssetError(RuntimeError):
+    """Raised when asset selection leaves more than one matching candidate."""
+
+    def __init__(self, message: str, candidates: Sequence[dict[str, Any]] = ()) -> None:
+        super().__init__(message)
+        self.candidates = list(candidates)
+
+
 def select_candidate_assets(
     repo: str,
     assets: Sequence[dict[str, Any]],
-    params: Mapping[str, Any],
     requested_platform: Mapping[str, str],
+    *,
+    asset_url: str = "",
+    asset_name: str = "",
+    asset_name_regex: str = "",
+    asset_name_contains: Any = (),
+    preferred_asset_families: Any = (),
 ) -> tuple[list[dict[str, Any]], str, dict[str, Any]]:
-    asset_url = str(params.get("asset_url") or "")
-    asset_name = str(params.get("asset_name") or "")
-    asset_name_regex = str(params.get("asset_name_regex") or "")
-    asset_name_contains = [value.lower() for value in ensure_string_list(params.get("asset_name_contains")) if value]
+    asset_url = str(asset_url or "")
+    asset_name = str(asset_name or "")
+    asset_name_regex = str(asset_name_regex or "")
+    contains_tokens = [value.lower() for value in ensure_string_list(asset_name_contains) if value]
 
     candidates = list(assets)
     selected_family = ""
@@ -419,20 +455,20 @@ def select_candidate_assets(
             try:
                 pattern = re.compile(asset_name_regex)
             except re.error as exc:
-                raise ValueError(f"asset_name_regex is invalid: {exc}")
+                raise ValueError(f"asset_name_regex is invalid: {exc}") from exc
 
             candidates = [asset for asset in candidates if pattern.search(str(asset.get("name") or ""))]
 
-        if asset_name_contains:
+        if contains_tokens:
             candidates = [
                 asset
                 for asset in candidates
-                if all(token in lower_string(asset.get("name")) for token in asset_name_contains)
+                if all(token in lower_string(asset.get("name")) for token in contains_tokens)
             ]
 
         candidates = [asset for asset in candidates if asset_matches_platform(asset, requested_platform)]
 
-        for asset_family in ensure_string_list(params.get("preferred_asset_families")):
+        for asset_family in ensure_string_list(preferred_asset_families):
             asset_family = asset_family.lower()
             matching_family_assets = [
                 asset for asset in candidates if lower_string(asset.get("asset_family")) == asset_family
@@ -469,28 +505,31 @@ def select_candidate_assets(
         )
 
     if not candidates:
-        raise LookupError(
+        raise NoMatchingAssetError(
             f"No GitHub release assets matched for {repo}. Use the github_releases_info module's "
             "asset_name_regex or asset_name_contains inputs to narrow the selection, or inspect the "
-            "returned assets and candidate_assets lists."
+            "returned assets and candidate_assets lists.",
+            candidates=[],
         )
 
     if len(candidates) != 1:
         candidate_names = ", ".join(str(asset.get("name") or "") for asset in candidates)
-        raise RuntimeError(
+        raise AmbiguousAssetError(
             f"Multiple GitHub release assets matched for {repo}: {candidate_names}. Refine selection inputs "
             "(e.g. asset_microarch, asset_name_regex, or asset_name_contains) or inspect the "
-            "candidate_assets output of the github_releases_info module."
+            "candidate_assets output of the github_releases_info module.",
+            candidates=candidates,
         )
 
     return candidates, selected_family, candidates[0]
 
 
 def prepare_download_hints(
-    params: Mapping[str, Any],
     selected_asset: Mapping[str, Any],
+    *,
+    asset_checksum: str = "",
 ) -> dict[str, str]:
-    explicit_checksum = str(params.get("asset_checksum") or "").strip()
+    explicit_checksum = str(asset_checksum or "").strip()
     selected_digest = str(selected_asset.get("digest") or "")
 
     if explicit_checksum:
@@ -517,10 +556,22 @@ def checksum_parts(checksum: str) -> tuple[str, str]:
         return "", ""
 
     if ":" in checksum:
-        algorithm, value = checksum.split(":", 1)
-        return lower_string(algorithm), value.strip().lower()
+        raw_algorithm, raw_value = checksum.split(":", 1)
+        algorithm = lower_string(raw_algorithm).strip()
+        value = raw_value.strip().lower()
+        if algorithm not in hashlib.algorithms_available:
+            raise ValueError(f"unsupported checksum algorithm {algorithm!r}")
+        digest_size = hashlib.new(algorithm).digest_size
+        if digest_size == 0:
+            raise ValueError(f"unsupported checksum algorithm {algorithm!r}")
+        if not HEX_DIGEST_PATTERN.fullmatch(value):
+            raise ValueError("checksum digest must be hexadecimal")
+        expected_length = digest_size * 2
+        if len(value) != expected_length:
+            raise ValueError(f"{algorithm} checksum must contain {expected_length} hexadecimal characters")
+        return algorithm, value
 
-    if HEX_DIGEST_PATTERN.match(checksum):
+    if HEX_DIGEST_PATTERN.fullmatch(checksum):
         algorithm = CHECKSUM_LENGTH_TO_ALGORITHM.get(len(checksum), "")
         if algorithm:
             return algorithm, checksum.lower()

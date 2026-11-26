@@ -56,11 +56,13 @@ options:
   asset_url:
     description:
       - Exact browser download URL selector.
+      - Mutually exclusive with O(asset_name).
     type: str
     default: ''
   asset_name:
     description:
       - Exact asset filename selector.
+      - Mutually exclusive with O(asset_url).
     type: str
     default: ''
   asset_name_regex:
@@ -135,7 +137,7 @@ EXAMPLES = r"""
 
 - name: Show normalized assets and the selected asset
   ansible.builtin.debug:
-    var:
+    msg:
       assets: "{{ bat_release_metadata.assets }}"
       selected_asset: "{{ bat_release_metadata.selected_asset }}"
 
@@ -183,10 +185,12 @@ assets:
   description: Normalized release asset metadata.
   returned: always
   type: list
+  elements: dict
 candidate_assets:
   description: Assets that remain after selection filtering.
   returned: always
   type: list
+  elements: dict
 selected_family:
   description: Asset family chosen from O(preferred_asset_families).
   returned: always
@@ -240,12 +244,12 @@ requested_microarch:
 
 import json
 from typing import Any
-from urllib.error import HTTPError, URLError
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.urls import open_url
+from ansible.module_utils.urls import fetch_url
 from ansible_collections.ak1ra_lab.general.plugins.module_utils.github_releases import (
-    MICROARCH_LEVEL_ALIASES,
+    AmbiguousAssetError,
+    NoMatchingAssetError,
     build_release_api_url,
     build_request_headers,
     normalize_asset,
@@ -257,52 +261,50 @@ from ansible_collections.ak1ra_lab.general.plugins.module_utils.github_releases 
 )
 
 
-def fail_http_error(module: AnsibleModule, exc: Exception, context: str) -> Any:
-    status = getattr(exc, "code", None)
-    response = ""
-    reader = getattr(exc, "read", None)
-    if callable(reader):
-        try:
-            raw_response = reader()
-            if isinstance(raw_response, (bytes, bytearray)):
-                response = raw_response.decode("utf-8", errors="replace")
-            else:
-                response = str(raw_response)
-        except Exception:  # noqa: BLE001 - best-effort error body read
-            response = ""
-
-    return module.fail_json(
-        msg=f"{context}: {exc}",
-        status=status,
-        response=response,
-    )
-
-
 def query_release_metadata(
     module: AnsibleModule,
     release_api_url: str,
     request_headers: dict[str, str],
 ) -> dict[str, Any]:
-    try:
-        response = open_url(
-            release_api_url,
-            headers=request_headers,
-            method="GET",
-            validate_certs=module.params["validate_certs"],
-            timeout=module.params["timeout"],
+    response, info = fetch_url(
+        module,
+        release_api_url,
+        headers=request_headers,
+        method="GET",
+        timeout=module.params["timeout"],
+    )
+    status = info.get("status")
+    if status != 200 or response is None:
+        raw_body = info.get("body", "")
+        if isinstance(raw_body, (bytes, bytearray)):
+            body = raw_body.decode("utf-8", errors="replace")
+        else:
+            body = str(raw_body or "")
+        module.fail_json(
+            msg=f"failed to query GitHub release metadata: {info.get('msg', status)}",
+            status=status,
+            response=body,
         )
-        try:
-            return json.loads(response.read())
-        finally:
-            response.close()
-    except HTTPError as exc:
-        return fail_http_error(module, exc, "failed to query GitHub release metadata")
-    except URLError as exc:
-        return module.fail_json(msg=f"failed to query GitHub release metadata: {exc}")
-    except ValueError as exc:
-        return module.fail_json(msg=f"failed to decode GitHub release metadata: {exc}")
+        raise AssertionError("unreachable")
 
-    return module.fail_json(msg="failed to query GitHub release metadata")
+    try:
+        raw_payload = response.read()
+    except OSError as exc:
+        module.fail_json(msg=f"failed to read GitHub release metadata: {exc}")
+        raise AssertionError("unreachable") from exc
+    finally:
+        response.close()
+
+    try:
+        payload = json.loads(raw_payload)
+    except ValueError as exc:
+        module.fail_json(msg=f"failed to decode GitHub release metadata: {exc}")
+        raise AssertionError("unreachable") from exc
+
+    if isinstance(payload, dict):
+        return payload
+    module.fail_json(msg="GitHub release metadata must be a JSON object")
+    raise AssertionError("unreachable")
 
 
 def main() -> None:
@@ -342,38 +344,46 @@ def main() -> None:
     except ValueError as exc:
         module.fail_json(msg=str(exc))
 
-    release_api_url = build_release_api_url(params["repo"], params["release_tag"])
+    repo = f"{owner}/{name}"
+    release_api_url = build_release_api_url(repo, params["release_tag"])
     request_headers = build_request_headers(params["token"])
-    requested_platform = normalized_request_platform(params)
 
-    requested_microarch = requested_platform["requested_microarch"]
-    if requested_microarch and requested_microarch not in MICROARCH_LEVEL_ALIASES:
-        module.fail_json(
-            msg=(
-                f"asset_microarch must be empty or one of {', '.join(MICROARCH_LEVEL_ALIASES)}"
-                " (shorthands v1..v4 are accepted)"
-            )
+    try:
+        requested_platform = normalized_request_platform(
+            asset_os=params["asset_os"],
+            asset_arch=params["asset_arch"],
+            asset_distro=params["asset_distro"],
+            asset_libc=params["asset_libc"],
+            asset_microarch=params["asset_microarch"],
         )
+    except ValueError as exc:
+        module.fail_json(msg=str(exc))
 
     release_raw = query_release_metadata(module, release_api_url, request_headers)
-    release = normalize_release(release_raw, params["repo"], release_api_url)
+    release = normalize_release(release_raw, repo, release_api_url)
     assets = [normalize_asset(asset_raw) for asset_raw in release_raw.get("assets") or []]
 
     try:
         candidate_assets, selected_family, selected_asset = select_candidate_assets(
-            params["repo"],
+            repo,
             assets,
-            params,
             requested_platform,
+            asset_url=params["asset_url"],
+            asset_name=params["asset_name"],
+            asset_name_regex=params["asset_name_regex"],
+            asset_name_contains=params["asset_name_contains"],
+            preferred_asset_families=params["preferred_asset_families"],
         )
-        download_hints = prepare_download_hints(params, selected_asset)
-    except (LookupError, RuntimeError, ValueError) as exc:
-        module.fail_json(msg=str(exc), release=release, assets=assets)
+        download_hints = prepare_download_hints(selected_asset, asset_checksum=params["asset_checksum"])
+    except (NoMatchingAssetError, AmbiguousAssetError) as exc:
+        module.fail_json(msg=str(exc), release=release, assets=assets, candidate_assets=exc.candidates)
+    except ValueError as exc:
+        module.fail_json(msg=str(exc), release=release, assets=assets, candidate_assets=[])
 
     result: dict[str, Any] = {
         "owner": owner,
         "name": name,
-        "repo": params["repo"],
+        "repo": repo,
         "release_api_url": release_api_url,
         "release": release,
         "assets": assets,
