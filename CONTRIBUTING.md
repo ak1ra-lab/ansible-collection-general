@@ -19,9 +19,8 @@ docs. Molecule installs the collection under test itself and reads its test
 collection requirements from `tests/requirements.yml`; the `just molecule-*`
 recipes keep its Ansible data under the repository's `.ansible/` directory.
 
-The repository's `ansible.cfg` pins `roles_path=./roles` and
-`collections_path=./.ansible/collections`; it does not read user-level or
-parent paths.
+The repository's `ansible.cfg` sets `collections_path=./.ansible/collections`
+for development commands.
 
 ## Checks
 
@@ -146,11 +145,8 @@ just docs-serve
 
 ## Releases
 
-Release order for the `ak1ra_lab` collections:
-
-1. `ak1ra_lab.general 0.4.0`
-2. `ak1ra_lab.certificate 0.1.0` (requires general `>=0.4.0`)
-3. `ak1ra_lab.network 0.4.0` (requires general `>=0.4.0`)
+Publish `ak1ra_lab.general` before sibling releases that require its new
+version. Each sibling declares its minimum compatible version in `galaxy.yml`.
 
 Per release:
 

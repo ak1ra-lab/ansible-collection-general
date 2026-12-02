@@ -7,6 +7,7 @@ DOCUMENTATION = r"""
 ---
 module: apt_conf
 short_description: Manage APT configuration drop-in files
+version_added: '0.5.0'
 description:
   - Render or remove one APT configuration file under C(/etc/apt/apt.conf.d),
     or at an explicit absolute path.

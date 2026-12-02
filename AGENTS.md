@@ -80,6 +80,6 @@ must not duplicate variable tables. Module docs come from the plugin
   consistent with the existing layout and naming.
 - Do not add unpublished-dependency workarounds to CI, tests, docs, or release.
 - Do not edit installed copies under `.ansible/`, `.tox/`, or `.venv/`.
-- Release order: `general 0.4.0`, `certificate 0.1.0`, `network 0.4.0`; tags
-  `vX.Y.Z` match `galaxy.yml`. Build and run `galaxy-importer`, then publish via
-  the protected `Release` workflow only.
+- Follow the release procedure in `CONTRIBUTING.md`. Tags `vX.Y.Z` match
+  `galaxy.yml`. Build and run `galaxy-importer`, then publish via the protected
+  `Release` workflow only.

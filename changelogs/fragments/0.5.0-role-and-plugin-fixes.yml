@@ -1,0 +1,24 @@
+---
+breaking_changes:
+  - Read the resolved checkout and working directory from
+    ``go_build_resolved_repo_dir`` and ``go_build_resolved_chdir``. The
+    ``go_build_repo_dir`` and ``go_build_chdir`` variables now remain inputs
+    across invocations.
+  - Pass only documented keyword arguments to the ``random_*`` lookups.
+    ``random_password`` and ``random_base64_key`` require an integer or an
+    integer string for ``length`` and ``bytes``, respectively.
+bugfixes:
+  - Count only processor entries in ``cpu_info`` when ``/proc/cpuinfo``
+    includes both processor entries and machine-wide metadata.
+  - Fix ``github_releases_info`` requests for release tags containing
+    slashes, validate checksum algorithms and digest lengths, and return
+    ``candidate_assets`` when asset selection fails.
+  - Keep existing virtual environment parent directory permissions in
+    ``pyproject_install``, detect the target Python interpreter from facts,
+    and skip the local wheel build and transfer in check mode.
+  - Honor check mode and run controller build tasks without privilege
+    escalation in ``go_build``.
+  - Handle missing packages and groups in Docker check mode and discover
+    local group members through the system account database.
+  - Keep ``debian_base`` sysctl changes in its own drop-in and clean up the
+    drop-in when all role-managed sysctl features are disabled.

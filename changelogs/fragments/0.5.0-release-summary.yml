@@ -1,0 +1,6 @@
+---
+release_summary: |
+  This release adds a repository-only APT role and four APT configuration
+  modules, extends the Docker role to Ubuntu, and fixes issues in the build
+  roles and plugins. The porting guide covers the removal of ``apt_install``
+  and changes to existing role and lookup interfaces.

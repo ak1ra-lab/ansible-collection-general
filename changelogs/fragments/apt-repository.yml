@@ -1,24 +1,12 @@
 ---
 minor_changes:
-  - Add the ``apt_keyring`` module for managing isolated APT keyrings from a
-    URL, inline content, or a member extracted from a keyring package without
-    installing the package.
-  - Add the ``apt_preference`` module for rendering apt_preferences(5)
-    records and normalizing full Release field names to APT's single-letter
-    fields.
-  - Add the ``apt_conf`` module for rendering arbitrary apt.conf.d drop-ins.
-    Scalar values render as scalar directives and list values render as APT
-    list entries.
-  - Add the ``apt_unattended_upgrades`` module for rendering
-    unattended-upgrades origins patterns, package rules, reboot settings, and
-    APT::Periodic options.
   - Add the ``apt_repository`` role for managing one third-party APT
-    repository without installing packages from that repository. It composes
-    the new modules with ``ansible.builtin.deb822_repository``, installs the
-    ``python3-debian`` module dependency from the base repositories, and
-    targets Debian 12/13 and Ubuntu 22.04 and later.
-  - Add keyring download proxy, ``no_proxy``, timeout, and retry settings to
-    ``apt_repository``. These settings apply to the keyring download.
+    repository with a DEB822 source, an isolated keyring, optional pinning,
+    and unattended-upgrades policy. Keyrings can come from a URL, inline
+    data, or a member extracted from a keyring package. Keyring downloads
+    support proxy, ``no_proxy``, timeout, and retry settings. The role
+    installs ``python3-debian`` from the base repositories and supports
+    Debian 12/13 and Ubuntu 22.04 and later.
   - Add ``debian_base_apt_http_proxy`` and ``debian_base_apt_https_proxy`` to
     ``debian_base``. The role renders its APT proxy and force-IPv4 drop-ins
     with ``apt_conf`` before the first APT network operation and uses
@@ -33,7 +21,15 @@ minor_changes:
     ``docker``. The daemon options dictionary is merged over the role defaults
     so callers can add or override individual ``daemon.json`` keys. The
     default log configuration now caps ``max-file`` at ``3``.
+  - Add ``docker_manage_service`` for image builds and setups that manage
+    ``docker.service`` separately.
 breaking_changes:
+  - Replace ``ak1ra_lab.general.apt_install`` with
+    ``ak1ra_lab.general.apt_repository``. Map the repository name, URIs, and
+    keyring to ``apt_repository_name``, ``apt_repository_uris``, and
+    ``apt_repository_keyring`` or ``apt_repository_signed_by``. Pinning and
+    unattended-upgrades are opt-in. Move package installation and holds into
+    the consumer playbook.
   - The ``docker`` role no longer forces ``storage-driver=overlay2`` in the
     generated ``daemon.json``. Docker selects the default storage driver for
     the host, and callers can set ``docker_daemon_options.storage-driver``
@@ -41,10 +37,6 @@ breaking_changes:
   - The ``docker`` role no longer falls back from an empty pin release or
     unattended-upgrades origins pattern to the repository hostname. Set
     explicit Docker release metadata or disable the respective policy.
-removed_features:
-  - Remove the ``apt_install`` role and its Molecule scenarios. Use
-    ``apt_repository`` for repository artifacts and install or hold packages in
-    the playbook.
 bugfixes:
   - Remove a stale ``debian_base`` unattended-upgrades backports drop-in when
     the backports repository stays enabled but unattended backports are

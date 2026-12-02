@@ -21,15 +21,15 @@ Or pin it in a consumer ``requirements.yml``:
    ---
    collections:
      - name: ak1ra_lab.general
-       version: ">=0.4.0"
+       version: ">=0.5.0"
 
 .. code-block:: shell
 
    ansible-galaxy collection install -r requirements.yml
 
 Galaxy resolves ``ansible.posix`` and ``community.general`` from
-``galaxy.yml`` automatically. The ``0.4.0`` release is the first Galaxy
-release.
+``galaxy.yml`` automatically. See :doc:`changelog` for upgrade notes,
+including the migration from ``apt_install`` to ``apt_repository`` in 0.5.0.
 
 Control-node requirements
 -------------------------
@@ -107,9 +107,9 @@ plugin reference.
 Release order
 -------------
 
-``ak1ra_lab.general`` is released first. ``ak1ra_lab.certificate 0.1.0`` and
-``ak1ra_lab.network 0.4.0`` both depend on ``ak1ra_lab.general >= 0.4.0`` and
-must be released after it. See :doc:`changelog` for release notes.
+Publish ``ak1ra_lab.general`` before any sibling collection release that
+requires its new version. Each sibling declares its minimum compatible
+version in ``galaxy.yml``.
 
 Next steps
 ----------

@@ -96,7 +96,7 @@ Or pin it in a consumer `requirements.yml`:
 ---
 collections:
   - name: ak1ra_lab.general
-    version: ">=0.4.0"
+    version: ">=0.5.0"
 ```
 
 ```shell
@@ -123,11 +123,8 @@ releases are limited to compatible fixes.
 - The `galaxy.yml` version, the Git tag (`vX.Y.Z`), and the changelog release
   must match for every release.
 
-Release order for the `ak1ra_lab` collections:
-
-1. `ak1ra_lab.general 0.4.0`
-2. `ak1ra_lab.certificate 0.1.0` (depends on general `>=0.4.0`)
-3. `ak1ra_lab.network 0.4.0` (depends on general `>=0.4.0`)
+Publish `ak1ra_lab.general` before sibling releases that depend on its new
+version. See [CONTRIBUTING.md](CONTRIBUTING.md#releases) for the release procedure.
 
 ## Communication
 

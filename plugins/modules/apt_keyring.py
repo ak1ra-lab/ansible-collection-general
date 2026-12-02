@@ -7,6 +7,7 @@ DOCUMENTATION = r"""
 ---
 module: apt_keyring
 short_description: Manage an APT repository keyring file
+version_added: '0.5.0'
 description:
   - Write or remove a local APT keyring file from a URL, inline content, or a
     member extracted from a Debian package.

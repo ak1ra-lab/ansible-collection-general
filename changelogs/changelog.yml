@@ -84,3 +84,100 @@ releases:
     - test-harness.yml
     - tooling-local-requirements.yml
     release_date: '2026-11-03'
+  0.5.0:
+    changes:
+      breaking_changes:
+      - Pass only documented keyword arguments to the ``random_*`` lookups. ``random_password``
+        and ``random_base64_key`` require an integer or an integer string for ``length``
+        and ``bytes``, respectively.
+      - Read the resolved checkout and working directory from ``go_build_resolved_repo_dir``
+        and ``go_build_resolved_chdir``. The ``go_build_repo_dir`` and ``go_build_chdir``
+        variables now remain inputs across invocations.
+      - Replace ``ak1ra_lab.general.apt_install`` with ``ak1ra_lab.general.apt_repository``.
+        Map the repository name, URIs, and keyring to ``apt_repository_name``, ``apt_repository_uris``,
+        and ``apt_repository_keyring`` or ``apt_repository_signed_by``. Pinning and
+        unattended-upgrades are opt-in. Move package installation and holds into the
+        consumer playbook.
+      - The ``docker`` role no longer falls back from an empty pin release or unattended-upgrades
+        origins pattern to the repository hostname. Set explicit Docker release metadata
+        or disable the respective policy.
+      - The ``docker`` role no longer forces ``storage-driver=overlay2`` in the generated
+        ``daemon.json``. Docker selects the default storage driver for the host, and
+        callers can set ``docker_daemon_options.storage-driver`` explicitly.
+      bugfixes:
+      - Count only processor entries in ``cpu_info`` when ``/proc/cpuinfo`` includes
+        both processor entries and machine-wide metadata.
+      - Fix ``github_releases_info`` requests for release tags containing slashes,
+        validate checksum algorithms and digest lengths, and return ``candidate_assets``
+        when asset selection fails.
+      - Handle missing packages and groups in Docker check mode and discover local
+        group members through the system account database.
+      - Honor check mode and run controller build tasks without privilege escalation
+        in ``go_build``.
+      - Install ``qemu-guest-agent`` only on QEMU/KVM guests. The ``debian_base``
+        role now removes the package on bare metal, in containers, and on other hypervisors.
+      - Keep ``debian_base`` sysctl changes in its own drop-in and clean up the drop-in
+        when all role-managed sysctl features are disabled.
+      - Keep existing virtual environment parent directory permissions in ``pyproject_install``,
+        detect the target Python interpreter from facts, and skip the local wheel
+        build and transfer in check mode.
+      - Remove a stale ``debian_base`` unattended-upgrades backports drop-in when
+        the backports repository stays enabled but unattended backports are disabled.
+      minor_changes:
+      - Add ``debian_base_apt_http_proxy`` and ``debian_base_apt_https_proxy`` to
+        ``debian_base``. The role renders its APT proxy and force-IPv4 drop-ins with
+        ``apt_conf`` before the first APT network operation and uses ``apt_preference``
+        and ``apt_unattended_upgrades`` for its policy files.
+      - Add ``docker_apt_pinning_priority`` and ``docker_daemon_options`` to ``docker``.
+        The daemon options dictionary is merged over the role defaults so callers
+        can add or override individual ``daemon.json`` keys. The default log configuration
+        now caps ``max-file`` at ``3``.
+      - Add ``docker_manage_service`` for image builds and setups that manage ``docker.service``
+        separately.
+      - Add the ``apt_repository`` role for managing one third-party APT repository
+        with a DEB822 source, an isolated keyring, optional pinning, and unattended-upgrades
+        policy. Keyrings can come from a URL, inline data, or a member extracted from
+        a keyring package. Keyring downloads support proxy, ``no_proxy``, timeout,
+        and retry settings. The role installs ``python3-debian`` from the base repositories
+        and supports Debian 12/13 and Ubuntu 22.04 and later.
+      - Change ``docker`` to manage its repository through ``apt_repository`` and
+        install or hold the Docker packages itself. Add keyring checksum, force, and
+        download proxy settings, plus optional Docker daemon proxy configuration in
+        ``daemon.json``.
+      - Documentation linting now passes ``docs/docsite/antsibull-docs.cfg`` to antsibull-docs,
+        which disables the default ``~/antsibull.log`` file emitter while keeping
+        warnings on stderr.
+      - Extend ``docker`` to Ubuntu 22.04 and later. The Docker repository path is
+        derived from the target distribution.
+      - The CI, docs, release and Dependabot workflows, the ``just`` recipes, pre-commit
+        hooks, and the editor/YAML formatter scaffolding are aligned with the sibling
+        ``certificate`` and ``network`` collections.
+      release_summary: 'This release adds a repository-only APT role and four APT
+        configuration
+
+        modules, extends the Docker role to Ubuntu, and fixes issues in the build
+
+        roles and plugins. The porting guide covers the removal of ``apt_install``
+
+        and changes to existing role and lookup interfaces.
+
+        '
+    fragments:
+    - 0.5.0-release-summary.yml
+    - 0.5.0-role-and-plugin-fixes.yml
+    - apt-repository.yml
+    - tooling-workflow-alignment.yml
+    modules:
+    - description: Manage APT configuration drop\-in files.
+      name: apt_conf
+      namespace: ''
+    - description: Manage an APT repository keyring file.
+      name: apt_keyring
+      namespace: ''
+    - description: Manage APT preference and pinning records.
+      name: apt_preference
+      namespace: ''
+    - description: Manage unattended\-upgrades policy snippets.
+      name: apt_unattended_upgrades
+      namespace: ''
+    release_date: '2026-12-02'

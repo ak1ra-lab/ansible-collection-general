@@ -7,6 +7,7 @@ DOCUMENTATION = r"""
 ---
 module: apt_preference
 short_description: Manage APT preference and pinning records
+version_added: '0.5.0'
 description:
   - Render one or more apt_preferences(5) records into a file under
     C(/etc/apt/preferences.d), or remove that file.

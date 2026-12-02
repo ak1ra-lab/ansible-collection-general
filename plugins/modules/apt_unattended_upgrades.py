@@ -7,6 +7,7 @@ DOCUMENTATION = r"""
 ---
 module: apt_unattended_upgrades
 short_description: Manage unattended-upgrades policy snippets
+version_added: '0.5.0'
 description:
   - Render an APT configuration drop-in for unattended-upgrades.
   - The module can add origins patterns, package blacklists and whitelists,
