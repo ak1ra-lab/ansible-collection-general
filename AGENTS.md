@@ -5,7 +5,7 @@
 This repository is the `ak1ra_lab.general` Ansible collection: a library of
 reusable roles and plugins, not a consumer or a playbook project. Operational
 playbooks, inventories, and helper scripts live in the separate
-`ansible-playbooks-infra` repository; this collection ships no runnable
+`ansible-playbooks-services` repository; this collection ships no runnable
 playbooks.
 
 ## Skills
@@ -55,7 +55,8 @@ must not duplicate variable tables. Module docs come from the plugin
 
 - Use **uv** and **just**; never `pip` or `poetry`. `just sync` installs the
   `dev` group.
-- Python: **ruff** and **mypy** via `just lint` and `just typecheck`.
+- Python: **ruff** and **mypy** via `just fmt` (fix), `just lint` (check), and
+  `just typecheck`.
   `ansible-test sanity` remains the authoritative gate.
 - Ansible: `just ansible-lint` (production profile) and **tox-ansible**
   (`just tox <env>`, `just unit-test`).
@@ -65,7 +66,7 @@ must not duplicate variable tables. Module docs come from the plugin
 - Docs and changelog: `just docs-lint`, `just docs-build`, and
   `just changelog-lint`, using antsibull-docs/antsibull-changelog.
   `CHANGELOG.rst` is generated and must not be edited by hand.
-- `just ansible-collection-install` is only for lint, mypy, and docs; it
+- `just collections-install` is only for lint, mypy, and docs; it
   installs the collection and the shared test-only collections from
   `tests/requirements.yml`. The modules import themselves through the
   collection namespace.

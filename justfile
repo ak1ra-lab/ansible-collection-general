@@ -12,13 +12,18 @@ lint_paths := "plugins/ tests/"
 sync *ARGS:
     uv sync {{ARGS}} --group dev
 
-# Lint and format collection Python code and tests
-lint:
+# Format and auto-fix collection Python code and tests
+fmt:
     uv run ruff check --fix {{lint_paths}}
     uv run ruff format {{lint_paths}}
 
+# Lint and check formatting of collection Python code and tests (read-only)
+lint:
+    uv run ruff check {{lint_paths}}
+    uv run ruff format --check {{lint_paths}}
+
 # Run static type checks with mypy (the collection must be installed first)
-typecheck: ansible-collection-install
+typecheck: collections-install
     uv run mypy {{lint_paths}}
 
 # Show the tox-ansible environment matrix
@@ -34,13 +39,10 @@ unit-test:
     uv run tox -e unit-py3.13-2.21 --ansible
 
 # Install the collection, Galaxy deps, and test-only collections for lint/mypy/docs.
-ansible-collection-install:
+collections-install:
     mkdir -p .ansible/collections
     uv run ansible-galaxy collection install --force --collections-path .ansible/collections .
     uv run ansible-galaxy collection install -r tests/requirements.yml --collections-path .ansible/collections
-
-# Alias for the local-overlay command used by the sibling collection repos.
-collections-install-local: ansible-collection-install
 
 # Lint all Ansible content with ansible-lint (production profile)
 ansible-lint:
@@ -69,12 +71,12 @@ docs-clean:
     rm -f docs/docsite/rst/*_role.rst docs/docsite/rst/*_module.rst docs/docsite/rst/*_lookup.rst docs/docsite/rst/*_filter.rst
 
 # Lint collection documentation with antsibull-docs
-docs-lint: ansible-collection-install docs-clean
+docs-lint: collections-install docs-clean
     ANSIBLE_HOME="$PWD/.ansible" uv run --group docs antsibull-docs --config-file docs/docsite/antsibull-docs.cfg lint-collection-docs --plugin-docs --validate-collection-refs self .
 
 # Regenerate the role/filter reference pages and build the Sphinx site into
 # docs/docsite/_build/html
-docs-build: ansible-collection-install docs-clean
+docs-build: collections-install docs-clean
     ANSIBLE_HOME="$PWD/.ansible" ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections" uv run --group docs bash docs/docsite/build.sh
 
 # Serve the last Sphinx build locally on http://127.0.0.1:8000

@@ -7,12 +7,12 @@ and `go` on the controller for the `go_build` scenario.
 
 ```shell
 just sync
-just ansible-collection-install
+just collections-install
 ```
 
 `just sync` installs the `dev` dependency group (ruff, mypy, ansible-core,
 ansible-lint, tox-ansible, Molecule, pre-commit, antsibull-docs, Sphinx).
-`just ansible-collection-install` installs the collection and the shared
+`just collections-install` installs the collection and the shared
 test-only collections into `.ansible/collections` so FQCN role references, the
 modules' `module_utils` imports, and ansible-lint resolve for lint, mypy, and
 docs. Molecule installs the collection under test itself and reads its test
@@ -25,7 +25,8 @@ for development commands.
 ## Checks
 
 ```shell
-just lint          # ruff check --fix + ruff format over plugins/ and tests/
+just fmt           # ruff check --fix + ruff format over plugins/ and tests/
+just lint          # read-only ruff check + format check
 just typecheck     # mypy over plugins/ and tests/
 just unit-test     # ansible-test units in the tox-ansible unit-py3.13-2.21 env
 just tox-list      # show the tox-ansible ansible-core/Python matrix
@@ -82,10 +83,9 @@ just molecule-list
 
 Molecule's dependency action installs `tests/requirements.yml`
 (`containers.podman`, `community.docker`); ansible-compat's prerun installs
-the collection under test and its `galaxy.yml` dependencies. A project-local
-`.ansible/collections` overlay is only needed when developing against an
-unpublished sibling collection; the `just molecule-*` recipes keep Ansible
-data under the repository's `.ansible/` directory.
+the collection under test and its `galaxy.yml` dependencies. The
+`just molecule-*` recipes keep Ansible data under the repository's `.ansible/`
+directory.
 
 Podman is required. Rootless Podman works for the whole general suite; CI uses
 rootful Podman for a uniform systemd container runtime. A Docker daemon is

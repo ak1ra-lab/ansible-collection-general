@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - Renamed the ``just ansible-collection-install`` recipe to
+    ``just collections-install`` to match the playbook project.
+  - The ``just lint`` recipe is now a read-only ruff check; use ``just fmt`` to
+    apply fixes and formatting.
+  - Removed the unused ``just collections-install-local`` alias; the general
+    collection has no sibling collection to overlay.

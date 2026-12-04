@@ -1,5 +1,9 @@
 # ak1ra_lab.general
 
+[![CI](https://img.shields.io/github/actions/workflow/status/ak1ra-lab/ansible-collection-general/.github%2Fworkflows%2Fci.yml?branch=master)](https://github.com/ak1ra-lab/ansible-collection-general/actions/workflows/ci.yml)
+[![Ansible Galaxy](https://img.shields.io/badge/galaxy-ak1ra__lab.general-1f6feb)](https://galaxy.ansible.com/ui/repo/published/ak1ra_lab/general/)
+[![Docs](https://img.shields.io/badge/docs-online-0a7ea4)](https://ak1ra-lab.github.io/ansible-collection-general/)
+
 Library-only Ansible collection for reusable roles, custom modules, and lookup
 plugins consumed across multiple `ak1ra-lab` repositories. Operational
 playbooks live in a separate repository (see [Playbooks](#playbooks)).
@@ -59,7 +63,7 @@ for examples.
 
 This collection is a library and does not ship runnable playbooks. Operational
 playbooks, inventory examples, and helper scripts live in
-[`ansible-playbooks-infra`](https://github.com/ak1ra-lab/ansible-playbooks-infra).
+[`ansible-playbooks-services`](https://github.com/ak1ra-lab/ansible-playbooks-services).
 Install the collection, then compose its roles from that repository or from
 your own playbook project.
 
@@ -143,12 +147,14 @@ just all
 just molecule-test
 ```
 
-`just all` covers lint, mypy, unit tests, ansible-lint, changelog lint, docs
-lint, and the docs build. `just tox-list` shows the standard tox-ansible
-ansible-core/Python matrix. Molecule runs separately with an isolated
-container per scenario and needs a Podman runtime (rootless works locally; CI
-uses rootful). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow
-and the release checklist.
+`just fmt` applies ruff fixes and formatting; `just lint` is the read-only
+check used by `just all`. `just all` covers lint, mypy, unit tests,
+ansible-lint, changelog lint, docs lint, and the docs build. `just tox-list`
+shows the standard tox-ansible ansible-core/Python matrix. Molecule runs
+separately with an isolated container per scenario and needs a Podman runtime
+(rootless works locally; CI uses rootful). See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow and the release
+checklist.
 
 ## License
 

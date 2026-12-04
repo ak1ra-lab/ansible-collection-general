@@ -5,7 +5,7 @@ Architecture
 
 The collection is a library of independent roles with explicit variable
 contracts. Playbooks are consumer-side content: they live in the separate
-`ansible-playbooks-infra <https://github.com/ak1ra-lab/ansible-playbooks-infra>`_
+`ansible-playbooks-services <https://github.com/ak1ra-lab/ansible-playbooks-services>`_
 repository or in a consumer's own playbook project. The role
 ``meta/main.yml`` files keep ``dependencies: []`` so consumers control the
 order. A role may still use ``ansible.builtin.import_role`` internally when one

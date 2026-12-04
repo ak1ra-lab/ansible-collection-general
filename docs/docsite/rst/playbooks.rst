@@ -7,8 +7,8 @@ This collection is a library. It ships reusable roles, modules, and lookup
 plugins, but no runnable playbooks or operational scripts.
 
 Operational playbooks, inventory examples, and helper scripts live in the
-separate `ansible-playbooks-infra
-<https://github.com/ak1ra-lab/ansible-playbooks-infra>`_ repository. That
+separate `ansible-playbooks-services
+<https://github.com/ak1ra-lab/ansible-playbooks-services>`_ repository. That
 repository composes the roles from this collection and pins a released
 collection version.
 

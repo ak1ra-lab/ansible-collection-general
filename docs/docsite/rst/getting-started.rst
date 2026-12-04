@@ -84,7 +84,7 @@ Runnable examples
 
 This collection is a library and does not ship runnable playbooks. Runnable
 examples, inventory, and site playbooks live in the separate
-`ansible-playbooks-infra <https://github.com/ak1ra-lab/ansible-playbooks-infra>`_
+`ansible-playbooks-services <https://github.com/ak1ra-lab/ansible-playbooks-services>`_
 repository. Install the collection as above, then use that repository's
 playbooks to compose these roles; see :doc:`playbooks` for the catalog.
 
