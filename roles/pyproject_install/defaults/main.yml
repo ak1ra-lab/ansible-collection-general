@@ -33,6 +33,26 @@ pyproject_install_venv_force: false
 # str: temporary directory on the remote host to hold the wheel during transfer
 pyproject_install_remote_tmp_dir: /tmp
 
+# str: alternative package index URL passed to pip as --index-url.
+#      Empty keeps the pip default (upstream PyPI). Set a mirror when the
+#      managed host cannot reach PyPI reliably.
+#      When pyproject_install_source is testpypi, this URL is added as an
+#      extra index instead of replacing TestPyPI.
+pyproject_install_pip_index_url: ""
+
+# list[str]: extra package index URLs passed to pip as repeated
+#            --extra-index-url options; used to merge a mirror that does not
+#            carry every package version with the default index.
+pyproject_install_pip_extra_index_urls: []
+
+# str: proxy URL exported as http_proxy and https_proxy for the pip tasks on
+#      the managed host. Empty leaves the task environment unchanged.
+pyproject_install_pip_proxy: ""
+
+# str: comma-separated no_proxy value applied with pyproject_install_pip_proxy
+#      example: "localhost,127.0.0.1,.internal"
+pyproject_install_pip_no_proxy: ""
+
 # list[str]: system packages installed before creating the venv.
 #
 # ansible.builtin.pip requires pip + packaging (or setuptools) in the

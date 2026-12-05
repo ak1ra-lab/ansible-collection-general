@@ -60,6 +60,8 @@
             state: "{{ __pyproject_install_pip_state[pyproject_install_source] }}"
             virtualenv: "{{ pyproject_install_venv_dir }}"
             virtualenv_command: "{{ pyproject_install_python_interpreter }} -m venv"
+            extra_args: "{{ _pyproject_install_pip_public_index_args }}"
+          environment: "{{ _pyproject_install_pip_proxy_env }}"
       always:
         - name: local_wheel | remove wheel from remote tmp
           when:

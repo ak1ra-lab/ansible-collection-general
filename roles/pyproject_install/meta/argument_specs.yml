@@ -57,3 +57,33 @@ argument_specs:
         type: list
         required: false
         elements: str
+      pyproject_install_pip_index_url:
+        description:
+          - Alternative Python package index passed to pip as C(--index-url).
+          - Empty keeps the pip default (upstream PyPI).
+          - When O(pyproject_install_source=testpypi), this URL is added as an extra index instead of replacing TestPyPI.
+        type: str
+        default: ''
+        required: false
+      pyproject_install_pip_extra_index_urls:
+        description:
+          - Extra package index URLs passed to pip as repeated C(--extra-index-url) options.
+          - Use it to merge a mirror that does not carry every package version with another index.
+        type: list
+        elements: str
+        default: []
+        required: false
+      pyproject_install_pip_proxy:
+        description:
+          - Proxy URL exported as C(http_proxy) and C(https_proxy) for the pip tasks on the managed host.
+          - Empty leaves the task environment unchanged.
+          - Use O(pyproject_install_pip_no_proxy) to bypass the proxy for selected hosts.
+        type: str
+        default: ''
+        required: false
+      pyproject_install_pip_no_proxy:
+        description:
+          - Comma-separated C(no_proxy) value applied with O(pyproject_install_pip_proxy).
+        type: str
+        default: ''
+        required: false

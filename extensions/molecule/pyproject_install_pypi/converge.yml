@@ -10,6 +10,10 @@
     pyproject_install_package_name: idna
     pyproject_install_venv_dir: /tmp/molecule-ak1ra-general-pyproject-pypi/venv
     pyproject_install_remote_tmp_dir: /tmp
+    # Exercise the package index options against upstream PyPI.
+    pyproject_install_pip_index_url: https://pypi.org/simple
+    pyproject_install_pip_extra_index_urls:
+      - https://pypi.org/simple
   tasks:
     - name: install the PyPI test package
       ansible.builtin.include_role:

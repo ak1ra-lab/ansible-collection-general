@@ -29,8 +29,68 @@ __pyproject_install_pip_state:
   pypi: latest
   testpypi: latest
 
-# pip extra arguments by install source (internal; callers should not override)
+# pip index arguments for the public index (pypi and local sources).
+# Empty pyproject_install_pip_index_url keeps the pip default (upstream PyPI).
+_pyproject_install_pip_public_index_args: >-
+  {{
+    (
+      (
+        ['--index-url %s' | format(pyproject_install_pip_index_url)]
+        if pyproject_install_pip_index_url | length > 0
+        else []
+      )
+      + (
+        ['--extra-index-url %s'
+         | format(pyproject_install_pip_extra_index_urls
+                  | join(' --extra-index-url '))]
+        if pyproject_install_pip_extra_index_urls | length > 0
+        else []
+      )
+    )
+    | join(' ')
+  }}
+
+# pip extra arguments by install source (internal; callers should not override).
+# testpypi keeps test.pypi.org as the primary index and adds the configured
+# public index (upstream PyPI when unset) and any extra indexes as fallbacks.
 _pyproject_install_pip_extra_args:
-  pypi: ""
+  pypi: "{{ _pyproject_install_pip_public_index_args }}"
   testpypi: >-
-    --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/
+    {{
+      (
+        [
+          '--index-url https://test.pypi.org/simple/',
+          '--extra-index-url %s' | format(
+            (
+              (
+                [pyproject_install_pip_index_url]
+                if pyproject_install_pip_index_url | length > 0
+                else ['https://pypi.org/simple/']
+              )
+              + pyproject_install_pip_extra_index_urls
+            )
+            | join(' --extra-index-url ')
+          ),
+        ]
+        | join(' ')
+      )
+    }}
+
+# Keep the environment empty when no proxy is configured; the pip task then
+# inherits no override.
+_pyproject_install_pip_proxy_env: >-
+  {{
+    (
+      {
+        'http_proxy': pyproject_install_pip_proxy,
+        'https_proxy': pyproject_install_pip_proxy,
+      }
+      | ansible.builtin.combine(
+          {'no_proxy': pyproject_install_pip_no_proxy}
+          if pyproject_install_pip_no_proxy | length > 0
+          else {}
+        )
+    )
+    if pyproject_install_pip_proxy | length > 0
+    else {}
+  }}

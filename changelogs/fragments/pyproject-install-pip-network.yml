@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - Add ``pyproject_install_pip_index_url``,
+    ``pyproject_install_pip_extra_index_urls``,
+    ``pyproject_install_pip_proxy``, and
+    ``pyproject_install_pip_no_proxy`` to ``pyproject_install``. The role
+    passes the configured package indexes to pip for both PyPI and local
+    wheel installs, and exports the proxy settings to the pip tasks on the
+    managed host.
