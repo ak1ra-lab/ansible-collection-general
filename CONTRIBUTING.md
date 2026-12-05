@@ -7,17 +7,19 @@ and `go` on the controller for the `go_build` scenario.
 
 ```shell
 just sync
-just collections-install
+just collections-install-local
 ```
 
 `just sync` installs the `dev` dependency group (ruff, mypy, ansible-core,
 ansible-lint, tox-ansible, Molecule, pre-commit, antsibull-docs, Sphinx).
-`just collections-install` installs the collection and the shared
+`just collections-install-local` installs the working tree and the shared
 test-only collections into `.ansible/collections` so FQCN role references, the
 modules' `module_utils` imports, and ansible-lint resolve for lint, mypy, and
-docs. Molecule installs the collection under test itself and reads its test
-collection requirements from `tests/requirements.yml`; the `just molecule-*`
-recipes keep its Ansible data under the repository's `.ansible/` directory.
+docs. `just collections-install` installs the released collection from Galaxy
+for a consumer-style check. Molecule installs the collection under test itself
+and reads its test collection requirements from `tests/requirements.yml`; the
+`just molecule-*` recipes keep its Ansible data under the repository's
+`.ansible/` directory.
 
 The repository's `ansible.cfg` sets `collections_path=./.ansible/collections`
 for development commands.
@@ -44,8 +46,9 @@ Run one matrix entry with `just tox sanity-py3.13-2.21` (or any environment
 shown by `just tox-list`). `ansible-test sanity` is the authoritative
 Ansible/Python gate; mypy is the fast local typecheck. The matrix follows
 ansible-core 2.19/2.20/2.21 plus the weekly devel/milestone environments, and
-`tox-ansible` installs test collections from `tests/requirements.yml`
-through `ade`; tox does not use the project-local `.ansible/collections`.
+`tox-ansible` installs the test-only collections from `tests/requirements.yml`
+and the `galaxy.yml` dependencies through `ade`; tox does not use the
+project-local `.ansible/collections`.
 
 Python changes under `plugins/` and `tests/` must pass ruff lint, ruff format,
 mypy, and the unit tests. Ansible changes must pass ansible-lint and the

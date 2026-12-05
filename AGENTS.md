@@ -61,18 +61,24 @@ must not duplicate variable tables. Module docs come from the plugin
 - Ansible: `just ansible-lint` (production profile) and **tox-ansible**
   (`just tox <env>`, `just unit-test`).
 - Molecule: `just molecule-test`, `just molecule-test-one <scenario>`, or
-  `just molecule-syntax`. Molecule installs the collection and test
-  requirements itself; do not pre-install for it.
+  `just molecule-syntax`. The recipes install the working tree and test
+  collections first, then Molecule refreshes its own copy.
 - Docs and changelog: `just docs-lint`, `just docs-build`, and
   `just changelog-lint`, using antsibull-docs/antsibull-changelog.
   `CHANGELOG.rst` is generated and must not be edited by hand.
-- `just collections-install` is only for lint, mypy, and docs; it
-  installs the collection and the shared test-only collections from
-  `tests/requirements.yml`. The modules import themselves through the
-  collection namespace.
-- Runtime collection dependencies belong in `galaxy.yml`. The root
-  `requirements.yml` is only the ansible-builder execution-environment list;
-  test-only collections live in `tests/requirements.yml`.
+- Runtime collection dependencies belong in `galaxy.yml`; installing the
+  working tree (`.`) resolves them. The root `requirements.yml` is only the
+  ansible-builder execution-environment list, and `tests/requirements.yml`
+  holds only the test-only collections.
+- `just collections-install` installs the released collection from Galaxy for
+  a consumer-style check. `just collections-install-local` installs the
+  working tree and `tests/requirements.yml`; mypy and the docs recipes depend
+  on it. The modules import themselves through the installed collection
+  namespace.
+- Local lint and Molecule use the working tree too: ansible-compat installs it
+  and its `galaxy.yml` dependencies, and Molecule's dependency action installs
+  `tests/requirements.yml`. Tox-ansible/ADE resolves the published Galaxy
+  dependencies in its isolated environments.
 
 ## Workflow and safety
 
