@@ -11,6 +11,15 @@
       below the filesystem root without dot path components.
     quiet: true
 
+- name: "Validate the CLI executable list"
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_cli_executables is sequence
+      - pyproject_install_cli_executables is not string
+      - pyproject_install_cli_executables is not mapping
+    fail_msg: "pyproject_install_cli_executables must be a list of command basenames."
+    quiet: true
+
 - name: "Install the managed package"
   when: pyproject_install_state == 'present'
   ansible.builtin.include_tasks: present.yml

@@ -8,8 +8,8 @@ argument_specs:
     options:
       pyproject_install_state:
         description:
-          - C(present) installs or updates the package in the virtual environment.
-          - C(absent) removes the virtual environment.
+          - C(present) installs or updates the package and synchronizes the requested console-script links.
+          - C(absent) removes the virtual environment, its recorded links, and the link manifest.
         type: str
         choices:
           - present
@@ -55,6 +55,17 @@ argument_specs:
         type: bool
         default: false
         required: false
+      pyproject_install_cli_executables:
+        description:
+          - Console-script basenames to symlink from the virtual environment's C(bin) directory into C(/usr/local/bin).
+          - Names may contain ASCII letters, digits, underscores, dots, and hyphens.
+          - >-
+            On C(present), the role removes recorded links omitted from the list, including when the list is empty.
+            Every requested command must be executable, and a destination occupied by an unrelated file or link fails the run.
+          - On C(absent), this list supplies the link names only when the manifest is missing.
+        type: list
+        elements: str
+        default: []
       pyproject_install_remote_tmp_dir:
         description: Temporary directory on the managed host used to hold the wheel during transfer.
         type: str

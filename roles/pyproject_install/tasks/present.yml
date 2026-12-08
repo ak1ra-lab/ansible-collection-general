@@ -36,3 +36,9 @@
 - name: "present | Install from PyPI or TestPyPI"
   when: pyproject_install_source in ['pypi', 'testpypi']
   ansible.builtin.include_tasks: from_pypi.yml
+
+- name: "present | Synchronize the requested CLI links"
+  ak1ra_lab.general.pyproject_install_cli_links:
+    venv_dir: '{{ pyproject_install_venv_dir }}'
+    executables: '{{ pyproject_install_cli_executables }}'
+    state: present

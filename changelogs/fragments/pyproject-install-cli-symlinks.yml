@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - Add ``pyproject_install_cli_executables`` to the ``pyproject_install`` role
+    and add the ``pyproject_install_cli_links`` module. The role synchronizes
+    console-script links in ``/usr/local/bin`` and records ownership in a
+    manifest for later teardown.

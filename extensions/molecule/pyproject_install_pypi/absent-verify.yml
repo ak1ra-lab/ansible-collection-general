@@ -1,19 +1,33 @@
 ---
-# pyproject_install_pypi scenario - assert the teardown removed the venv.
+# pyproject_install_pypi scenario - assert the teardown removed the links,
+# manifest, and virtual environment. The parent directory is intentionally left
+# in place by the role.
 
-- name: verify the pyproject_install pypi teardown
+- name: "Verify the pyproject_install PyPI teardown"
   hosts: test_resources_debian
   gather_facts: false
   become: false
   tasks:
-    - name: collect the test virtual environment
+    - name: "Inspect the test paths"
       ansible.builtin.stat:
-        path: /tmp/molecule-ak1ra-general-pyproject-pypi/venv
+        path: '{{ _pyproject_install_test_path }}'
+        follow: false
+      loop:
+        - /tmp/molecule-ak1ra-general-pyproject-pypi/venv
+        - /tmp/molecule-ak1ra-general-pyproject-pypi/.pyproject_install.json
+        - /usr/local/bin/rst2html
+        - /usr/local/bin/rst2html5
+      loop_control:
+        loop_var: _pyproject_install_test_path
       register: _pyproject_install_pypi_absent
 
-    - name: assert the test virtual environment is gone
+    - name: "Assert the test paths are gone"
       ansible.builtin.assert:
         that:
-          - not _pyproject_install_pypi_absent.stat.exists
-        fail_msg: "/tmp/molecule-ak1ra-general-pyproject-pypi/venv must be removed"
+          - not _pyproject_install_test_path_stat.stat.exists
+        fail_msg: "{{ _pyproject_install_test_path_stat._pyproject_install_test_path }} must be removed"
         quiet: true
+      loop: '{{ _pyproject_install_pypi_absent.results }}'
+      loop_control:
+        loop_var: _pyproject_install_test_path_stat
+        label: '{{ _pyproject_install_test_path_stat._pyproject_install_test_path }}'

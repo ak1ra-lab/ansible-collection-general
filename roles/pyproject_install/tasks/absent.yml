@@ -1,4 +1,10 @@
 ---
+- name: "absent | Remove the managed CLI links"
+  ak1ra_lab.general.pyproject_install_cli_links:
+    venv_dir: '{{ pyproject_install_venv_dir }}'
+    executables: '{{ pyproject_install_cli_executables }}'
+    state: absent
+
 - name: "absent | Remove the managed virtual environment"
   ansible.builtin.file:
     path: '{{ __pyproject_install_venv_path }}'

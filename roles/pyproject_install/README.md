@@ -23,16 +23,39 @@ The role supports three sources:
     - role: ak1ra_lab.general.pyproject_install
       vars:
         pyproject_install_source: pypi
-        pyproject_install_package_name: example-cli
-        pyproject_install_venv_dir: /var/lib/example-cli/venv
+        pyproject_install_package_name: docutils
+        pyproject_install_cli_executables:
+          - rst2html
+          - rst2html5
 ```
 
-## Teardown
+This makes `rst2html` and `rst2html5` available via `/usr/local/bin`. Use the
+same option for TestPyPI or local wheels that install command-line entry points.
+The role checks all requested executables and destination paths before creating
+links. Run the role with privileges that can write to `/usr/local/bin`; the
+example uses `become: true`.
 
-Set **pyproject_install_state** to **absent** and pass the same package name
-and virtual environment path used for installation. The role removes the
-virtual environment and leaves its parent directory and distro packages in
-place.
+On `present`, `pyproject_install_cli_executables` is the source of truth. Links
+recorded in the manifest but no longer listed are removed, including links whose
+targets are already broken. An empty list removes all managed links but keeps
+the virtual environment. A destination that points elsewhere is never replaced
+and fails the run when it collides with a requested name.
+
+To remove the managed links, the virtual environment, and the manifest:
+
+```yaml
+- name: Remove the Python CLI
+  hosts: app_hosts
+  become: true
+  roles:
+    - role: ak1ra_lab.general.pyproject_install
+      vars:
+        pyproject_install_state: absent
+        pyproject_install_package_name: docutils
+```
+
+Pass the same `pyproject_install_venv_dir` that was used for installation when
+it was customized.
 
 ## Requirements
 
@@ -76,3 +99,30 @@ the collection documentation.
 - A locally built wheel is copied to the target temporary directory and removed
   after installation. Local installs use force-reinstall so version bumps from
   a git rebase are not skipped.
+- The role records managed links in
+  `{{ pyproject_install_venv_dir | dirname }}/.pyproject_install.json`, outside
+  the virtual environment. The manifest stores each link's `src` and `dest` and
+  survives `pyproject_install_venv_force`. Keep that parent directory dedicated
+  to this package because the manifest uses a fixed filename. Teardown
+  fails if the manifest belongs to another virtual environment.
+- Links are removed only while they still point to the source recorded in the
+  manifest. A stale destination that was changed manually is left in place and
+  dropped from the manifest; a changed destination that is still requested
+  fails the conflict check.
+- `pyproject_install_state: absent` removes the recorded links, the virtual
+  environment, and the manifest. It does not remove the distro packages or the
+  virtual environment parent directory.
+- If the manifest is missing, `present` treats the role as having no
+  previously managed links, so links for names not in the list are left alone.
+  `absent` falls back to `pyproject_install_cli_executables`; with an empty
+  list it removes only the virtual environment, so remove any remaining links
+  manually.
+- Changing the virtual environment's parent directory moves the manifest, so
+  links recorded under the old parent are no longer found. Keep the parent
+  stable or remove the old links manually.
+- Changing only the virtual environment directory name within the same parent
+  lets the role update the recorded links, but it does not remove the old
+  virtual environment directory.
+- `pyproject_install_venv_force` only applies to `state: present`.
+- Check mode previews link changes; it does not create the virtual environment
+  or its state directory.

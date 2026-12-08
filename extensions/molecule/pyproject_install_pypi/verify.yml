@@ -1,19 +1,25 @@
 ---
 # pyproject_install_pypi scenario - assert the venv exists, the role's system
-# packages are installed, and the package imports from the venv.
+# packages are installed, the linked commands run, and the manifest records
+# the managed links.
 
-- name: verify the converged pyproject_install pypi state
+- name: "Verify the converged pyproject_install PyPI state"
   hosts: test_resources_debian
   gather_facts: false
+  become: false
   vars:
     _pyproject_install_venv: /tmp/molecule-ak1ra-general-pyproject-pypi/venv
+    _pyproject_install_manifest: /tmp/molecule-ak1ra-general-pyproject-pypi/.pyproject_install.json
+    _pyproject_install_cli_names:
+      - rst2html
+      - rst2html5
   tasks:
-    - name: collect the venv interpreter
+    - name: "Collect the venv interpreter"
       ansible.builtin.stat:
         path: "{{ _pyproject_install_venv }}/bin/python"
       register: _pyproject_install_python
 
-    - name: assert the virtual environment exists
+    - name: "Assert the virtual environment exists"
       ansible.builtin.assert:
         that:
           - _pyproject_install_python.stat.exists
@@ -21,29 +27,71 @@
         fail_msg: "the virtual environment was not created"
         quiet: true
 
-    - name: import the installed package from the venv
-      ansible.builtin.command:
-        argv:
-          - "{{ _pyproject_install_venv }}/bin/python"
-          - -c
-          - "import idna; print(idna.__version__)"
-      register: _pyproject_install_import
-      changed_when: false
+    - name: "Collect the installed command links"
+      ansible.builtin.stat:
+        path: '/usr/local/bin/{{ _pyproject_install_cli_name }}'
+        follow: false
+      loop: '{{ _pyproject_install_cli_names }}'
+      loop_control:
+        loop_var: _pyproject_install_cli_name
+        label: '{{ _pyproject_install_cli_name }}'
+      register: _pyproject_install_cli_links
 
-    - name: assert the installed package imports and reports a version
+    - name: "Assert the command links point to the virtual environment"
       ansible.builtin.assert:
         that:
-          - _pyproject_install_import.stdout is ansible.builtin.search('^[0-9]+\.[0-9]+')
-        fail_msg: >-
-          unexpected import result: {{ _pyproject_install_import.stdout }}
-          {{ _pyproject_install_import.stderr }}
+          - _pyproject_install_cli_link.stat.islnk | default(false)
+          - _pyproject_install_cli_link.stat.lnk_target == _pyproject_install_venv ~ '/bin/' ~ _pyproject_install_cli_link._pyproject_install_cli_name
+        fail_msg: "Expected {{ _pyproject_install_cli_link._pyproject_install_cli_name }} to link to its executable in the virtual environment"
         quiet: true
+      loop: '{{ _pyproject_install_cli_links.results }}'
+      loop_control:
+        loop_var: _pyproject_install_cli_link
+        label: '{{ _pyproject_install_cli_link._pyproject_install_cli_name }}'
 
-    - name: collect installed packages
+    # Invoke the linked entry points to verify they can launch their venv interpreter.
+    - name: "Run the linked commands"
+      ansible.builtin.command:
+        argv:
+          - '/usr/local/bin/{{ _pyproject_install_cli_name }}'
+          - --version
+      loop: '{{ _pyproject_install_cli_names }}'
+      loop_control:
+        loop_var: _pyproject_install_cli_name
+      changed_when: false
+
+    - name: "Collect the CLI link manifest"
+      ansible.builtin.slurp:
+        src: '{{ _pyproject_install_manifest }}'
+      register: _pyproject_install_manifest_raw
+
+    - name: "Assert the manifest records the managed links"
+      ansible.builtin.assert:
+        that:
+          - _pyproject_install_manifest_data.version == 1
+          - _pyproject_install_manifest_data.venv_dir == _pyproject_install_venv
+          - >-
+            (_pyproject_install_manifest_data.links
+             | map(attribute='dest') | sort)
+            == ['/usr/local/bin/rst2html', '/usr/local/bin/rst2html5']
+          - >-
+            (_pyproject_install_manifest_data.links
+             | map(attribute='src') | sort)
+            == [_pyproject_install_venv ~ '/bin/rst2html',
+                _pyproject_install_venv ~ '/bin/rst2html5']
+        fail_msg: "the CLI link manifest does not record the expected links"
+        quiet: true
+      vars:
+        _pyproject_install_manifest_data: >-
+          {{ _pyproject_install_manifest_raw.content
+             | ansible.builtin.b64decode
+             | ansible.builtin.from_json }}
+
+    - name: "Collect installed packages"
       ansible.builtin.package_facts:
         manager: auto
 
-    - name: assert the role's system packages are installed
+    - name: "Assert the role's system packages are installed"
       ansible.builtin.assert:
         that:
           - "'python3-pip' in ansible_facts['packages']"
