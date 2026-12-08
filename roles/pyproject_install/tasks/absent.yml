@@ -1,0 +1,5 @@
+---
+- name: "absent | Remove the managed virtual environment"
+  ansible.builtin.file:
+    path: '{{ __pyproject_install_venv_path }}'
+    state: absent

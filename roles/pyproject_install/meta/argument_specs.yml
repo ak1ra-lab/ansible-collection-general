@@ -1,11 +1,21 @@
 ---
 argument_specs:
   main:
-    short_description: Build or install a Python package into a virtual environment
+    short_description: Build, install, or remove a Python package in a virtual environment
     description:
       - Build a wheel from a local project with uv, or install from PyPI or TestPyPI, then install the package into a target
         virtual environment.
     options:
+      pyproject_install_state:
+        description:
+          - C(present) installs or updates the package in the virtual environment.
+          - C(absent) removes the virtual environment.
+        type: str
+        choices:
+          - present
+          - absent
+        default: present
+        required: false
       pyproject_install_source:
         description: 'Install source: build a local wheel, or install from PyPI or TestPyPI.'
         type: str
@@ -41,7 +51,7 @@ argument_specs:
         default: /var/lib/{{ pyproject_install_package_name }}/venv
         required: false
       pyproject_install_venv_force:
-        description: Remove the virtual environment before reinstalling.
+        description: Remove the virtual environment before reinstalling. Ignored when O(pyproject_install_state=absent).
         type: bool
         default: false
         required: false

@@ -4,7 +4,7 @@
 > is the canonical variable reference. This README covers purpose, deployed
 > artifacts, and operational notes.
 
-Install a Python package into a target virtual environment.
+Install or remove a Python package in a target virtual environment.
 
 The role supports three sources:
 
@@ -26,6 +26,13 @@ The role supports three sources:
         pyproject_install_package_name: example-cli
         pyproject_install_venv_dir: /var/lib/example-cli/venv
 ```
+
+## Teardown
+
+Set **pyproject_install_state** to **absent** and pass the same package name
+and virtual environment path used for installation. The role removes the
+virtual environment and leaves its parent directory and distro packages in
+place.
 
 ## Requirements
 

@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - Add ``pyproject_install_state`` to the ``pyproject_install`` role so callers
+    can remove the managed virtual environment.

@@ -5,9 +5,13 @@
 - name: tear down the pyproject_install pypi fixtures
   hosts: test_resources_debian
   gather_facts: false
+  become: false
   ignore_unreachable: true
+  vars:
+    pyproject_install_state: absent
+    pyproject_install_package_name: docutils==0.23.1
+    pyproject_install_venv_dir: /tmp/molecule-ak1ra-general-pyproject-pypi/venv
   tasks:
-    - name: remove the test virtual environment
-      ansible.builtin.file:
-        path: /tmp/molecule-ak1ra-general-pyproject-pypi
-        state: absent
+    - name: "Remove the test installation through the role"
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.pyproject_install

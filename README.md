@@ -19,7 +19,7 @@ Release notes: [CHANGELOG.rst](CHANGELOG.rst)
 | [`debian_base`](roles/debian_base/README.md) | Apply a Debian baseline with curated packages, apt defaults, unattended upgrades, and host bootstrap settings. Debian only. |
 | [`docker`](roles/docker/README.md) | Install Docker CE from the official repository and manage `daemon.json` and the `docker` group. Debian and Ubuntu. |
 | [`go_build`](roles/go_build/README.md) | Clone and build a Go project on `localhost` and expose the built binary path. |
-| [`pyproject_install`](roles/pyproject_install/README.md) | Build or install a Python package into a target virtual environment from a local wheel or an index. |
+| [`pyproject_install`](roles/pyproject_install/README.md) | Install or remove a Python package in a virtual environment. Supports local wheels and package indexes. |
 
 The role argument specs (`roles/<role>/meta/argument_specs.yml`) are the source
 of the canonical variable reference; the docs site renders them as the

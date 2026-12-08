@@ -1,0 +1,38 @@
+---
+- name: "present | Gather required host facts when missing"
+  when:
+    - ansible_facts['os_family'] is not defined
+  ansible.builtin.setup: {}
+
+- name: "present | Install required system packages"
+  when:
+    - pyproject_install_system_packages | length > 0
+  ansible.builtin.package:
+    name: "{{ pyproject_install_system_packages }}"
+    state: present
+
+- name: "present | Inspect the virtual environment parent directory"
+  ansible.builtin.stat:
+    path: "{{ __pyproject_install_venv_parent_dir }}"
+  register: __pyproject_install_venv_parent
+
+- name: "present | Create the virtual environment parent directory when missing"
+  when: not __pyproject_install_venv_parent.stat.exists
+  ansible.builtin.file:
+    path: "{{ __pyproject_install_venv_parent_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: "present | Remove the existing virtual environment when forced"
+  when: pyproject_install_venv_force | ansible.builtin.bool
+  ansible.builtin.file:
+    path: '{{ __pyproject_install_venv_path }}'
+    state: absent
+
+- name: "present | Install from a local wheel"
+  when: pyproject_install_source == 'local'
+  ansible.builtin.include_tasks: local_wheel.yml
+
+- name: "present | Install from PyPI or TestPyPI"
+  when: pyproject_install_source in ['pypi', 'testpypi']
+  ansible.builtin.include_tasks: from_pypi.yml

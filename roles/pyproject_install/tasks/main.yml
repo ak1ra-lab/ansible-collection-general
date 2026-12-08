@@ -1,45 +1,20 @@
 ---
-- name: gather required host facts when not already gathered
-  when:
-    - ansible_facts['os_family'] is not defined
-  ansible.builtin.setup: {}
-
-- name: assert required pyproject_install variables are set
+- name: "Validate the package name and virtual environment path"
   ansible.builtin.assert:
     that:
       - pyproject_install_package_name is defined
       - pyproject_install_package_name | length > 0
-    fail_msg: "pyproject_install_package_name must be set"
+      - pyproject_install_venv_dir is ansible.builtin.match('^/+[^/]')
+      - pyproject_install_venv_dir is not ansible.builtin.search('(?:^|/)[.][.]?(?:/|$)')
+    fail_msg: >-
+      Set pyproject_install_package_name and use an absolute pyproject_install_venv_dir
+      below the filesystem root without dot path components.
+    quiet: true
 
-- name: install required system packages
-  when:
-    - pyproject_install_system_packages | length > 0
-  ansible.builtin.package:
-    name: "{{ pyproject_install_system_packages }}"
-    state: present
+- name: "Install the managed package"
+  when: pyproject_install_state == 'present'
+  ansible.builtin.include_tasks: present.yml
 
-- name: stat venv parent directory
-  ansible.builtin.stat:
-    path: "{{ pyproject_install_venv_dir | ansible.builtin.dirname }}"
-  register: __pyproject_install_venv_parent
-
-- name: create venv parent directory when missing
-  when: not __pyproject_install_venv_parent.stat.exists
-  ansible.builtin.file:
-    path: "{{ pyproject_install_venv_dir | ansible.builtin.dirname }}"
-    state: directory
-    mode: "0755"
-
-- name: remove existing venv (force)
-  when: pyproject_install_venv_force | ansible.builtin.bool
-  ansible.builtin.file:
-    path: "{{ pyproject_install_venv_dir }}"
-    state: absent
-
-- name: install from local wheel
-  when: pyproject_install_source == 'local'
-  ansible.builtin.include_tasks: local_wheel.yml
-
-- name: install from PyPI or TestPyPI
-  when: pyproject_install_source in ['pypi', 'testpypi']
-  ansible.builtin.include_tasks: from_pypi.yml
+- name: "Remove the managed installation"
+  when: pyproject_install_state == 'absent'
+  ansible.builtin.include_tasks: absent.yml
