@@ -1,0 +1,8 @@
+---
+bugfixes:
+  - Keep ``debian_base`` from installing ``qemu-guest-agent`` inside containers
+    that run on a QEMU/KVM host. Such containers report the host's
+    virtualization technology, so the role installed the package and then
+    failed to start ``qemu-guest-agent.service`` because the virtio port device
+    is missing. The role now treats any host Ansible detects as a container as
+    a non-QEMU/KVM host.

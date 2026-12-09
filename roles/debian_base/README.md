@@ -60,8 +60,10 @@ is removed.
 ## Notes
 
 - `qemu-guest-agent` is managed only on QEMU/KVM guests. On bare metal,
-  containers, and other hypervisors the role removes the package. Other
-  hypervisor guest agents are not managed by this role.
+  containers, and other hypervisors the role removes the package. A container
+  running on a QEMU/KVM host counts as a container, not as a guest, because it
+  has no virtio port for the agent. Other hypervisor guest agents are not
+  managed by this role.
 - The first run reports changes because it runs `apt upgrade`. The upgrade task
   refreshes the APT index after the DEB822 sources and the backports suite are
   written, so packages from a newly enabled suite are upgraded in the same run.
