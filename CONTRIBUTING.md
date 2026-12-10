@@ -36,6 +36,7 @@ just ansible-lint  # ansible-lint (profile: production)
 just changelog-lint # antsibull-changelog fragment lint
 just docs-lint     # antsibull-docs lint-collection-docs
 just docs-build    # regenerate reference pages + sphinx-build -W
+just secret-scan   # scan full git history with trufflehog
 ```
 
 `just all` runs lint, typecheck, unit tests, ansible-lint, changelog lint,
