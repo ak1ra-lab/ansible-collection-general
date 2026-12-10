@@ -3,8 +3,8 @@ argument_specs:
   main:
     short_description: Build, install, or remove a Python package in a virtual environment
     description:
-      - Build a wheel from a local project with uv, or install from PyPI or TestPyPI, then install the package into a target
-        virtual environment.
+      - Build a wheel from a local project with uv, or install from PyPI, TestPyPI, or a direct archive/wheel URL, then install
+        the package into a target virtual environment.
     options:
       pyproject_install_state:
         description:
@@ -17,12 +17,13 @@ argument_specs:
         default: present
         required: false
       pyproject_install_source:
-        description: 'Install source: build a local wheel, or install from PyPI or TestPyPI.'
+        description: 'Install source: build a local wheel, or install from PyPI, TestPyPI, or a direct archive/wheel URL.'
         type: str
         choices:
           - local
           - pypi
           - testpypi
+          - url
         default: pypi
         required: false
       pyproject_install_package_name:
@@ -31,6 +32,29 @@ argument_specs:
           - Version specifiers are supported for C(pypi) and C(testpypi), for example C(requests[socks]>=2).
         type: str
         required: true
+      pyproject_install_url:
+        description:
+          - Direct archive or wheel URL (C(http://), C(https://), or C(file://)) installed when O(pyproject_install_source=url).
+          - Required when O(pyproject_install_source=url) and O(pyproject_install_state=present).
+        type: str
+        default: ''
+        required: false
+      pyproject_install_additional_packages:
+        description:
+          - Additional pip requirement specifiers installed into the virtual environment before the primary package.
+          - Installed with normal dependency resolution even when O(pyproject_install_no_deps=true).
+        type: list
+        elements: str
+        default: []
+        required: false
+      pyproject_install_no_deps:
+        description:
+          - Pass C(--no-deps) to pip when installing the primary package.
+          - Useful when an upstream source archive bundles optional GUI or extra dependencies in C(install_requires) and runtime
+            dependencies are supplied via O(pyproject_install_additional_packages).
+        type: bool
+        default: false
+        required: false
       pyproject_install_local_project_root:
         description: Local project root where uv build --wheel is executed when pyproject_install_source is local.
         type: str

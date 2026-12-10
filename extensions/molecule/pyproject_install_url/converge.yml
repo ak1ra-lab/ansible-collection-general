@@ -1,0 +1,34 @@
+---
+# pyproject_install_url scenario - install a wheel from a direct file:// URL
+# with #sha256 verification, additional_packages, --no-deps, and CLI symlinks.
+
+- name: "Install the direct URL test package"
+  hosts: test_resources_debian
+  gather_facts: true
+  become: false
+  vars:
+    _pyproject_install_url_src_dir: /tmp/molecule-ak1ra-general-pyproject-url-src
+  tasks:
+    - name: "Read the staged fixture wheel checksum"
+      ansible.builtin.slurp:
+        src: "{{ _pyproject_install_url_src_dir }}/url_fixture.sha256"
+      register: _pyproject_install_url_sha256
+
+    - name: "Install the direct URL test package through the role"
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.pyproject_install
+      vars:
+        pyproject_install_source: url
+        pyproject_install_package_name: url-fixture[cli]
+        pyproject_install_url: >-
+          file://{{ _pyproject_install_url_src_dir }}/url_fixture-0.2.0-py3-none-any.whl#sha256={{
+            _pyproject_install_url_sha256.content | ansible.builtin.b64decode | trim
+          }}
+        pyproject_install_additional_packages:
+          - extra-dep==0.1.0
+        pyproject_install_no_deps: true
+        pyproject_install_pip_index_url: "file://{{ _pyproject_install_url_src_dir }}/simple"
+        pyproject_install_venv_dir: /tmp/molecule-ak1ra-general-pyproject-url/venv
+        pyproject_install_cli_executables:
+          - url-fixture-cli
+        pyproject_install_remote_tmp_dir: /tmp

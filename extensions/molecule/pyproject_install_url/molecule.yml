@@ -1,0 +1,7 @@
+---
+# pyproject_install_url scenario - install a wheel from a direct file:// URL
+# with #sha256 verification, additional_packages from a local PEP 503 index, and
+# --no-deps to bypass an unresolvable Requires-Dist entry.
+#
+# The scenario inherits the shared test sequence from extensions/molecule/config.yml,
+# including idempotence and absent teardown verification.

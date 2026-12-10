@@ -1,0 +1,22 @@
+---
+# pyproject_install_url scenario - remove the test virtual environment and
+# staged fixtures; tolerates a fresh host and an unreachable container.
+
+- name: "Tear down the pyproject_install URL fixtures"
+  hosts: test_resources_debian
+  gather_facts: false
+  become: false
+  ignore_unreachable: true
+  vars:
+    pyproject_install_state: absent
+    pyproject_install_package_name: url-fixture
+    pyproject_install_venv_dir: /tmp/molecule-ak1ra-general-pyproject-url/venv
+  tasks:
+    - name: "Remove the test installation through the role"
+      ansible.builtin.include_role:
+        name: ak1ra_lab.general.pyproject_install
+
+    - name: "Remove the staged wheel fixtures"
+      ansible.builtin.file:
+        path: /tmp/molecule-ak1ra-general-pyproject-url-src
+        state: absent

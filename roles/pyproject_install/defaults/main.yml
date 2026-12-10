@@ -2,12 +2,24 @@
 # str: desired state of the managed virtual environment and CLI links
 pyproject_install_state: present
 
-# str: install source - "local" | "pypi" | "testpypi"
+# str: install source - "local" | "pypi" | "testpypi" | "url"
 pyproject_install_source: pypi
 
 # str: distribution name with optional extras, e.g. "requests[security]".
 #      PyPI and TestPyPI also accept version specifiers, e.g. "requests[socks]>=2,<3".
 # pyproject_install_package_name: ""
+
+# str: direct archive or wheel URL (http://, https://, or file://) when
+#      pyproject_install_source is "url"
+pyproject_install_url: ""
+
+# list[str]: additional pip requirement specifiers installed into the virtual
+#            environment before the primary package (with normal dependency
+#            resolution, regardless of pyproject_install_no_deps)
+pyproject_install_additional_packages: []
+
+# bool: pass --no-deps to pip when installing the primary package
+pyproject_install_no_deps: false
 
 # str: local project root directory where uv build --wheel is executed (source=local only)
 #      When the calling playbook lives in a subdirectory of the project root,

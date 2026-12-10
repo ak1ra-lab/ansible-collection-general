@@ -24,12 +24,14 @@ _pyproject_install_system_packages_os_map:
 
 # pip install state by install source (internal; callers should not override).
 # local uses forcereinstall so dev version bumps from git rebase are not skipped.
+# url uses forcereinstall only when direct_url.json does not match the requested URL.
 __pyproject_install_pip_state:
   local: forcereinstall
   pypi: latest
   testpypi: latest
+  url: forcereinstall
 
-# Use the distribution name for filesystem paths.
+# Use the distribution name for filesystem paths and importlib.metadata lookups.
 __pyproject_install_distribution_name: >-
   {{ pyproject_install_package_name | trim | ansible.builtin.regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*') }}
 
@@ -84,6 +86,32 @@ _pyproject_install_pip_extra_args:
         | join(' ')
       )
     }}
+  url: "{{ _pyproject_install_pip_public_index_args }}"
+
+# pip extra arguments for the primary package install; appends --use-pep517 for
+# direct URL installs (ensuring older pip < 23.1 builds a wheel and writes PEP
+# 610 direct_url.json for setup.py-only tarballs) and --no-deps when requested.
+_pyproject_install_pip_primary_extra_args: >-
+  {{
+    (
+      (
+        [_pyproject_install_pip_extra_args[pyproject_install_source]]
+        if _pyproject_install_pip_extra_args[pyproject_install_source] | length > 0
+        else []
+      )
+      + (
+        ['--use-pep517']
+        if pyproject_install_source == 'url'
+        else []
+      )
+      + (
+        ['--no-deps']
+        if pyproject_install_no_deps | ansible.builtin.bool
+        else []
+      )
+    )
+    | join(' ')
+  }}
 
 # Keep the environment empty when no proxy is configured; the pip task then
 # inherits no override.

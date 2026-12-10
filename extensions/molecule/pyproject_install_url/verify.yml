@@ -1,0 +1,72 @@
+---
+# pyproject_install_url scenario - assert the venv exists, additional_packages and
+# the direct URL package are installed with --no-deps, and the linked CLI runs.
+
+- name: "Verify the converged pyproject_install URL state"
+  hosts: test_resources_debian
+  gather_facts: false
+  become: false
+  vars:
+    _pyproject_install_venv: /tmp/molecule-ak1ra-general-pyproject-url/venv
+    _pyproject_install_manifest: /tmp/molecule-ak1ra-general-pyproject-url/.pyproject_install.json
+  tasks:
+    - name: "Collect the venv interpreter"
+      ansible.builtin.stat:
+        path: "{{ _pyproject_install_venv }}/bin/python"
+      register: _pyproject_install_python
+
+    - name: "Assert the virtual environment exists"
+      ansible.builtin.assert:
+        that:
+          - _pyproject_install_python.stat.exists
+          - _pyproject_install_python.stat.executable
+        fail_msg: "the virtual environment was not created"
+        quiet: true
+
+    - name: "Collect the installed command link"
+      ansible.builtin.stat:
+        path: /usr/local/bin/url-fixture-cli
+        follow: false
+      register: _pyproject_install_cli_link
+
+    - name: "Assert the command link points to the virtual environment"
+      ansible.builtin.assert:
+        that:
+          - _pyproject_install_cli_link.stat.islnk | default(false)
+          - _pyproject_install_cli_link.stat.lnk_target == _pyproject_install_venv ~ '/bin/url-fixture-cli'
+        fail_msg: "Expected url-fixture-cli to link to its executable in the virtual environment"
+        quiet: true
+
+    # Invoke the linked entry point to confirm both url-fixture and extra-dep work.
+    - name: "Run the linked command"
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/url-fixture-cli
+      changed_when: false
+      register: _pyproject_install_cli_output
+
+    - name: "Assert the linked command output matches the installed versions"
+      ansible.builtin.assert:
+        that:
+          - _pyproject_install_cli_output.stdout | trim == 'url_fixture 0.2.0 extra_dep 0.1.0'
+        fail_msg: "Unexpected CLI output: {{ _pyproject_install_cli_output.stdout }}"
+        quiet: true
+
+    - name: "Collect the CLI link manifest"
+      ansible.builtin.slurp:
+        src: "{{ _pyproject_install_manifest }}"
+      register: _pyproject_install_manifest_raw
+
+    - name: "Assert the manifest records the managed link"
+      ansible.builtin.assert:
+        that:
+          - _pyproject_install_manifest_data.version == 1
+          - _pyproject_install_manifest_data.venv_dir == _pyproject_install_venv
+          - (_pyproject_install_manifest_data.links | map(attribute='dest') | list) == ['/usr/local/bin/url-fixture-cli']
+        fail_msg: "the CLI link manifest does not record the expected link"
+        quiet: true
+      vars:
+        _pyproject_install_manifest_data: >-
+          {{ _pyproject_install_manifest_raw.content
+             | ansible.builtin.b64decode
+             | ansible.builtin.from_json }}

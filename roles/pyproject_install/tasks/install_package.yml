@@ -6,5 +6,5 @@
     state: "{{ __pyproject_install_pip_state[pyproject_install_source] }}"
     virtualenv: "{{ pyproject_install_venv_dir }}"
     virtualenv_command: "{{ pyproject_install_python_interpreter }} -m venv"
-    extra_args: "{{ _pyproject_install_pip_extra_args[pyproject_install_source] }}"
+    extra_args: "{{ _pyproject_install_pip_primary_extra_args }}"
   environment: "{{ _pyproject_install_pip_proxy_env }}"

@@ -6,12 +6,14 @@
 
 Install or remove a Python package in a target virtual environment.
 
-The role supports three sources:
+The role supports four sources:
 
 - `local`: build a wheel on `localhost` with `uv build --wheel`, copy it to the
   target host, and install it with `pip`
 - `pypi`: install from the public PyPI index (default)
 - `testpypi`: install from TestPyPI with PyPI as an extra index
+- `url`: install a source archive (`.tar.gz`, `.zip`) or wheel (`.whl`)
+  directly from an `http://`, `https://`, or `file://` URL
 
 ## Example Playbook
 
@@ -56,6 +58,28 @@ To remove the managed links, the virtual environment, and the manifest:
 Pass the same `pyproject_install_venv_dir` that was used for installation when
 it was customized.
 
+To install a release tarball from a direct URL with explicit runtime
+dependencies and `--no-deps` on the primary package:
+
+```yaml
+- name: Install a Python server from a GitHub release tarball
+  hosts: app_hosts
+  become: true
+  roles:
+    - role: ak1ra_lab.general.pyproject_install
+      vars:
+        pyproject_install_source: url
+        pyproject_install_package_name: syncplay
+        pyproject_install_url: >-
+          https://github.com/Syncplay/syncplay/archive/refs/tags/v1.7.6.tar.gz
+        pyproject_install_additional_packages:
+          - certifi
+          - pem
+          - twisted[tls]
+        pyproject_install_no_deps: true
+        pyproject_install_venv_dir: /var/lib/syncplay-server/venv
+```
+
 ## Requirements
 
 `uv` must be available on the controller when using the `local` source. The
@@ -89,7 +113,7 @@ resolve their dependencies.
 ## Variables
 
 Specify extras directly in `pyproject_install_package_name`, for example
-`requests[socks]>=2,<3` for PyPI or `requests[socks]` for a local wheel. Both
+`requests[socks]>=2,<3` for PyPI or `requests[socks]` for a direct URL. Both
 use `/var/lib/requests/venv` by default.
 
 The canonical variable reference is generated from `meta/argument_specs.yml` in
@@ -102,6 +126,13 @@ the collection documentation.
 - A locally built wheel is copied to the target temporary directory and removed
   after installation. Local installs use force-reinstall so version bumps from
   a git rebase are not skipped.
+- Direct URL installs inspect PEP 610 `direct_url.json` metadata in the virtual
+  environment so repeated runs with the same URL (including optional
+  `#sha256=...` fragments) stay idempotent without re-downloading, while
+  changing the URL triggers a reinstall.
+- `pyproject_install_additional_packages` is installed before the primary
+  package with normal dependency resolution, even when
+  `pyproject_install_no_deps` is `true`.
 - The role records managed links in
   `{{ pyproject_install_venv_dir | dirname }}/.pyproject_install.json`, outside
   the virtual environment. The manifest stores each link's `src` and `dest` and

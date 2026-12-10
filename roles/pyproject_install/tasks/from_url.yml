@@ -1,0 +1,44 @@
+---
+- name: "from_url | Inspect the virtual environment interpreter"
+  ansible.builtin.stat:
+    path: "{{ __pyproject_install_venv_path }}/bin/python"
+  register: __pyproject_install_url_venv_python
+
+# Inspect PEP 610 direct_url.json so re-running with the same archive or wheel
+# URL stays idempotent without re-downloading, while changing the URL (or its
+# optional #algo=digest fragment) triggers a reinstall.
+- name: "from_url | Inspect installed distribution direct URL"
+  when:
+    - __pyproject_install_url_venv_python.stat.exists
+    - not (pyproject_install_venv_force | ansible.builtin.bool)
+  ansible.builtin.command:
+    argv:
+      - "{{ __pyproject_install_venv_path }}/bin/python"
+      - -c
+      - |
+        import importlib.metadata as m, json, sys
+        d = m.distribution(sys.argv[1])
+        url, _, frag = sys.argv[2].partition("#")
+        info = json.loads(d.read_text("direct_url.json") or "{}")
+        ok = info.get("url") == url
+        if ok and "=" in frag:
+            algo, _, digest = frag.partition("=")
+            ai = info.get("archive_info") or {}
+            ok = (ai.get("hashes") or {}).get(algo) == digest or ai.get("hash") == frag
+        print("match" if ok else "mismatch")
+      - "{{ __pyproject_install_distribution_name }}"
+      - "{{ pyproject_install_url }}"
+  register: __pyproject_install_url_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "from_url | Install distribution from direct URL"
+  when: >-
+    (not __pyproject_install_url_venv_python.stat.exists)
+    or (pyproject_install_venv_force | ansible.builtin.bool)
+    or (__pyproject_install_url_installed.rc | default(1) != 0)
+    or ((__pyproject_install_url_installed.stdout | default('') | trim) != 'match')
+  ansible.builtin.include_tasks: install_package.yml
+  vars:
+    __pyproject_install_requirement: "{{ pyproject_install_package_name }} @ {{ pyproject_install_url }}"

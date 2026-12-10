@@ -20,16 +20,38 @@
     fail_msg: "pyproject_install_cli_executables must be a list of command basenames."
     quiet: true
 
-- name: "Validate the distribution name for local wheel installs"
+- name: "Validate the additional package list"
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_additional_packages is sequence
+      - pyproject_install_additional_packages is not string
+      - pyproject_install_additional_packages is not mapping
+    fail_msg: "pyproject_install_additional_packages must be a list of pip requirement specifiers."
+    quiet: true
+
+- name: "Validate the distribution name for wheel and direct URL installs"
   when:
     - pyproject_install_state == 'present'
-    - pyproject_install_source == 'local'
+    - pyproject_install_source in ['local', 'url']
   ansible.builtin.assert:
     that:
       - >-
         pyproject_install_package_name is ansible.builtin.match(
           '^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._-]+(, *[A-Za-z0-9._-]+)*\])?$')
-    fail_msg: Use a distribution name with optional extras, such as requests[socks], for local installs.
+    fail_msg: Use a distribution name with optional extras, such as requests[socks], for local and URL installs.
+    quiet: true
+
+- name: "Validate direct URL installation inputs"
+  when:
+    - pyproject_install_state == 'present'
+    - pyproject_install_source == 'url'
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_url is string
+      - pyproject_install_url is ansible.builtin.match('^(https?|file)://.+')
+    fail_msg: >-
+      When pyproject_install_source is url, set pyproject_install_url to an http://,
+      https://, or file:// URL.
     quiet: true
 
 - name: "Install the managed package"

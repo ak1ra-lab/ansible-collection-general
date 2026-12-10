@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - Add ``url`` to ``pyproject_install_source`` along with
+    ``pyproject_install_url``, ``pyproject_install_additional_packages``, and
+    ``pyproject_install_no_deps`` in ``pyproject_install``. Direct archive and
+    wheel URLs stay idempotent by checking PEP 610 ``direct_url.json``
+    metadata, and additional packages are installed with normal dependency
+    resolution before the primary package.

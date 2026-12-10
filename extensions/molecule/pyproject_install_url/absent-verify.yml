@@ -1,0 +1,31 @@
+---
+# pyproject_install_url scenario - assert the teardown removed the link,
+# manifest, and virtual environment.
+
+- name: "Verify the pyproject_install URL teardown"
+  hosts: test_resources_debian
+  gather_facts: false
+  become: false
+  tasks:
+    - name: "Inspect the test paths"
+      ansible.builtin.stat:
+        path: "{{ _pyproject_install_test_path }}"
+        follow: false
+      loop:
+        - /tmp/molecule-ak1ra-general-pyproject-url/venv
+        - /tmp/molecule-ak1ra-general-pyproject-url/.pyproject_install.json
+        - /usr/local/bin/url-fixture-cli
+      loop_control:
+        loop_var: _pyproject_install_test_path
+      register: _pyproject_install_url_absent
+
+    - name: "Assert the test paths are gone"
+      ansible.builtin.assert:
+        that:
+          - not _pyproject_install_test_path_stat.stat.exists
+        fail_msg: "{{ _pyproject_install_test_path_stat._pyproject_install_test_path }} must be removed"
+        quiet: true
+      loop: "{{ _pyproject_install_url_absent.results }}"
+      loop_control:
+        loop_var: _pyproject_install_test_path_stat
+        label: "{{ _pyproject_install_test_path_stat._pyproject_install_test_path }}"
