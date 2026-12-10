@@ -29,6 +29,10 @@ __pyproject_install_pip_state:
   pypi: latest
   testpypi: latest
 
+__pyproject_install_package_with_extras: >-
+  {{ pyproject_install_package_name
+     ~ ('[' ~ pyproject_install_package_extras ~ ']' if pyproject_install_package_extras else '') }}
+
 # A trailing slash makes a symlink resolve to its directory during removal.
 __pyproject_install_venv_path: '{{ pyproject_install_venv_dir | ansible.builtin.regex_replace("/+$", "") }}'
 __pyproject_install_venv_parent_dir: '{{ __pyproject_install_venv_path | ansible.builtin.dirname }}'
@@ -58,6 +62,7 @@ _pyproject_install_pip_public_index_args: >-
 # testpypi keeps test.pypi.org as the primary index and adds the configured
 # public index (upstream PyPI when unset) and any extra indexes as fallbacks.
 _pyproject_install_pip_extra_args:
+  local: "{{ _pyproject_install_pip_public_index_args }}"
   pypi: "{{ _pyproject_install_pip_public_index_args }}"
   testpypi: >-
     {{

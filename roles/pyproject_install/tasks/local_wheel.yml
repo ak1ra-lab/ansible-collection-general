@@ -51,17 +51,9 @@
           register: __pyproject_install_wheel_remote
 
         - name: local_wheel | install wheel into remote venv
-          ansible.builtin.pip:
-            name: >-
-              {{ pyproject_install_package_name
-                 ~ ('[' ~ pyproject_install_package_extras ~ ']'
-                    if pyproject_install_package_extras else '')
-                 ~ ' @ file://' ~ __pyproject_install_wheel_remote.dest }}
-            state: "{{ __pyproject_install_pip_state[pyproject_install_source] }}"
-            virtualenv: "{{ pyproject_install_venv_dir }}"
-            virtualenv_command: "{{ pyproject_install_python_interpreter }} -m venv"
-            extra_args: "{{ _pyproject_install_pip_public_index_args }}"
-          environment: "{{ _pyproject_install_pip_proxy_env }}"
+          ansible.builtin.include_tasks: install_package.yml
+          vars:
+            __pyproject_install_requirement: "{{ __pyproject_install_package_with_extras }} @ file://{{ __pyproject_install_wheel_remote.dest }}"
       always:
         - name: local_wheel | remove wheel from remote tmp
           when:
