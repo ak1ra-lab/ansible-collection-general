@@ -102,7 +102,7 @@ Or pin it in a consumer `requirements.yml`:
 ---
 collections:
   - name: ak1ra_lab.general
-    version: ">=0.5.0"
+    version: ">=0.6.0"
 ```
 
 ```shell

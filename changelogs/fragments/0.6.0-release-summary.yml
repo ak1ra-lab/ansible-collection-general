@@ -1,0 +1,8 @@
+---
+release_summary: |
+  This release expands ``pyproject_install`` with PyPI as the default source,
+  direct URL installs, ``state: absent`` teardown, CLI symlink management via
+  the new ``pyproject_install_cli_links`` module, and pip index/proxy
+  configuration. It also stops ``debian_base`` from installing
+  ``qemu-guest-agent`` inside containers on QEMU/KVM hosts and aligns the
+  local ``just`` tooling recipes.

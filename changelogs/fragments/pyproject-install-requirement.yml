@@ -1,6 +1,14 @@
 ---
-minor_changes:
-  - pyproject_install now defaults to PyPI. Set pyproject_install_source to local to build on the controller.
-removed_features:
-  - Replace pyproject_install_package_extras with extras in pyproject_install_package_name, such as requests[socks].
-  - The default venv path uses the bare distribution name. Set pyproject_install_venv_dir explicitly to reuse an old version-qualified path.
+breaking_changes:
+  - >-
+    ``pyproject_install`` now defaults ``pyproject_install_source`` to
+    ``pypi``; set ``pyproject_install_source: local`` to build a wheel on the
+    controller.
+  - >-
+    Remove ``pyproject_install_package_extras`` in favor of PEP 508 extras
+    inline in ``pyproject_install_package_name`` (for example,
+    ``requests[socks]``).
+  - >-
+    The default ``pyproject_install_venv_dir`` path now uses the bare
+    distribution name; set ``pyproject_install_venv_dir`` explicitly to reuse
+    a previous version-qualified path.

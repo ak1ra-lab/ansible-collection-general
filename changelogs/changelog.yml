@@ -181,3 +181,74 @@ releases:
       name: apt_unattended_upgrades
       namespace: ''
     release_date: '2026-12-02'
+  0.6.0:
+    changes:
+      breaking_changes:
+      - Remove ``pyproject_install_package_extras`` in favor of PEP 508 extras inline
+        in ``pyproject_install_package_name`` (for example, ``requests[socks]``).
+      - The default ``pyproject_install_venv_dir`` path now uses the bare distribution
+        name; set ``pyproject_install_venv_dir`` explicitly to reuse a previous version-qualified
+        path.
+      - '``pyproject_install`` now defaults ``pyproject_install_source`` to ``pypi``;
+        set ``pyproject_install_source: local`` to build a wheel on the controller.'
+      bugfixes:
+      - Keep ``debian_base`` from installing ``qemu-guest-agent`` inside containers
+        that run on a QEMU/KVM host. Such containers report the host's virtualization
+        technology, so the role installed the package and then failed to start ``qemu-guest-agent.service``
+        because the virtio port device is missing. The role now treats any host Ansible
+        detects as a container as a non-QEMU/KVM host.
+      minor_changes:
+      - Add ``pyproject_install_cli_executables`` to the ``pyproject_install`` role
+        and add the ``pyproject_install_cli_links`` module. The role synchronizes
+        console-script links in ``/usr/local/bin`` and records ownership in a manifest
+        for later teardown.
+      - Add ``pyproject_install_pip_index_url``, ``pyproject_install_pip_extra_index_urls``,
+        ``pyproject_install_pip_proxy``, and ``pyproject_install_pip_no_proxy`` to
+        ``pyproject_install``. The role passes the configured package indexes to pip
+        for both PyPI and local wheel installs, and exports the proxy settings to
+        the pip tasks on the managed host.
+      - Add ``pyproject_install_state`` to the ``pyproject_install`` role so callers
+        can remove the managed virtual environment.
+      - Add ``url`` to ``pyproject_install_source`` along with ``pyproject_install_url``,
+        ``pyproject_install_additional_packages``, and ``pyproject_install_no_deps``
+        in ``pyproject_install``. Direct archive and wheel URLs stay idempotent by
+        checking PEP 610 ``direct_url.json`` metadata, and additional packages are
+        installed with normal dependency resolution before the primary package.
+      - Renamed the ``just ansible-collection-install`` recipe to ``just collections-install``
+        to match the playbook project.
+      - The ``just collections-install`` recipe now installs the released collection
+        from Galaxy for a consumer-style check, while ``just collections-install-local``
+        installs the working tree and the test-only collections.
+      - The ``just lint`` recipe is now a read-only ruff check; use ``just fmt`` to
+        apply fixes and formatting.
+      - The ``just typecheck``, ``just docs-lint``, ``just docs-build``, ``just ansible-lint``,
+        and ``just molecule-*`` recipes use the local collection installed by ``just
+        collections-install-local``.
+      release_summary: 'This release expands ``pyproject_install`` with PyPI as the
+        default source,
+
+        direct URL installs, ``state: absent`` teardown, CLI symlink management via
+
+        the new ``pyproject_install_cli_links`` module, and pip index/proxy
+
+        configuration. It also stops ``debian_base`` from installing
+
+        ``qemu-guest-agent`` inside containers on QEMU/KVM hosts and aligns the
+
+        local ``just`` tooling recipes.
+
+        '
+    fragments:
+    - 0.6.0-release-summary.yml
+    - debian-base-qemu-guest-agent-containers.yml
+    - pyproject-install-cli-symlinks.yml
+    - pyproject-install-pip-network.yml
+    - pyproject-install-requirement.yml
+    - pyproject-install-state.yml
+    - pyproject-install-url-source.yml
+    - tooling-fmt-lint.yml
+    modules:
+    - description: Synchronize console\-script links for a virtual environment.
+      name: pyproject_install_cli_links
+      namespace: ''
+    release_date: '2026-12-10'
