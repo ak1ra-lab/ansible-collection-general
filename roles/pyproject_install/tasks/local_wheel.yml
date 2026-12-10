@@ -53,7 +53,7 @@
         - name: local_wheel | install wheel into remote venv
           ansible.builtin.include_tasks: install_package.yml
           vars:
-            __pyproject_install_requirement: "{{ __pyproject_install_package_with_extras }} @ file://{{ __pyproject_install_wheel_remote.dest }}"
+            __pyproject_install_requirement: "{{ pyproject_install_package_name }} @ file://{{ __pyproject_install_wheel_remote.dest }}"
       always:
         - name: local_wheel | remove wheel from remote tmp
           when:

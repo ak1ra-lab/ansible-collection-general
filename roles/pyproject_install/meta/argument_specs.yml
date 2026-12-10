@@ -26,15 +26,11 @@ argument_specs:
         default: pypi
         required: false
       pyproject_install_package_name:
-        description: PyPI package name. Required. Also used to derive the default virtual environment path.
+        description:
+          - Distribution name with optional extras, for example C(requests[socks]).
+          - Version specifiers are supported for C(pypi) and C(testpypi), for example C(requests[socks]>=2).
         type: str
         required: true
-      pyproject_install_package_extras:
-        description: Optional extras to install with the package, for example security for requests[security]. Empty means
-          no extras.
-        type: str
-        default: ''
-        required: false
       pyproject_install_local_project_root:
         description: Local project root where uv build --wheel is executed when pyproject_install_source is local.
         type: str
@@ -46,9 +42,9 @@ argument_specs:
         default: '{{ ansible_python_interpreter | default(ansible_facts.get(''python'', {}).get(''executable'', ''/usr/bin/python3'')) }}'
         required: false
       pyproject_install_venv_dir:
-        description: Absolute path to the target virtual environment on the managed host.
+        description: Absolute path to the target virtual environment. Defaults to C(/var/lib/<distribution name>/venv), excluding extras and versions.
         type: str
-        default: /var/lib/{{ pyproject_install_package_name }}/venv
+        default: /var/lib/{{ __pyproject_install_distribution_name }}/venv
         required: false
       pyproject_install_venv_force:
         description: Remove the virtual environment before reinstalling. Ignored when O(pyproject_install_state=absent).

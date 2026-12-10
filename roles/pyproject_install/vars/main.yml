@@ -29,9 +29,9 @@ __pyproject_install_pip_state:
   pypi: latest
   testpypi: latest
 
-__pyproject_install_package_with_extras: >-
-  {{ pyproject_install_package_name
-     ~ ('[' ~ pyproject_install_package_extras ~ ']' if pyproject_install_package_extras else '') }}
+# Use the distribution name for filesystem paths.
+__pyproject_install_distribution_name: >-
+  {{ pyproject_install_package_name | trim | ansible.builtin.regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*') }}
 
 # A trailing slash makes a symlink resolve to its directory during removal.
 __pyproject_install_venv_path: '{{ pyproject_install_venv_dir | ansible.builtin.regex_replace("/+$", "") }}'

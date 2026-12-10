@@ -37,7 +37,7 @@
   when: pyproject_install_source in ['pypi', 'testpypi']
   ansible.builtin.include_tasks: install_package.yml
   vars:
-    __pyproject_install_requirement: "{{ __pyproject_install_package_with_extras }}"
+    __pyproject_install_requirement: "{{ pyproject_install_package_name }}"
 
 - name: "present | Synchronize the requested CLI links"
   ak1ra_lab.general.pyproject_install_cli_links:

@@ -88,6 +88,10 @@ resolve their dependencies.
 
 ## Variables
 
+Specify extras directly in `pyproject_install_package_name`, for example
+`requests[socks]>=2,<3` for PyPI or `requests[socks]` for a local wheel. Both
+use `/var/lib/requests/venv` by default.
+
 The canonical variable reference is generated from `meta/argument_specs.yml` in
 the collection documentation.
 
