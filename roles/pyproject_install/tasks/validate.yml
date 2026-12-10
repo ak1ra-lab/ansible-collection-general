@@ -1,0 +1,55 @@
+---
+- name: "Validate the package name and virtual environment path"
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_package_name is defined
+      - __pyproject_install_distribution_name is string
+      - pyproject_install_venv_dir is ansible.builtin.match('^/+[^/]')
+      - pyproject_install_venv_dir is not ansible.builtin.search('(?:^|/)[.][.]?(?:/|$)')
+    fail_msg: >-
+      Set pyproject_install_package_name and use an absolute pyproject_install_venv_dir
+      below the filesystem root without dot path components.
+    quiet: true
+
+- name: "Validate the CLI executable list"
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_cli_executables is sequence
+      - pyproject_install_cli_executables is not string
+      - pyproject_install_cli_executables is not mapping
+    fail_msg: "pyproject_install_cli_executables must be a list of command basenames."
+    quiet: true
+
+- name: "Validate the additional package list"
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_additional_packages is sequence
+      - pyproject_install_additional_packages is not string
+      - pyproject_install_additional_packages is not mapping
+    fail_msg: "pyproject_install_additional_packages must be a list of pip requirement specifiers."
+    quiet: true
+
+- name: "Validate the distribution name for wheel and direct URL installs"
+  when:
+    - pyproject_install_state == 'present'
+    - pyproject_install_source in ['local', 'url']
+  ansible.builtin.assert:
+    that:
+      - >-
+        pyproject_install_package_name is ansible.builtin.match(
+          '^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._-]+(, *[A-Za-z0-9._-]+)*\])?$')
+    fail_msg: Use a distribution name with optional extras, such as requests[socks], for local and URL installs.
+    quiet: true
+
+- name: "Validate direct URL installation inputs"
+  when:
+    - pyproject_install_state == 'present'
+    - pyproject_install_source == 'url'
+  ansible.builtin.assert:
+    that:
+      - pyproject_install_url is string
+      - pyproject_install_url is ansible.builtin.match('^(https?|file)://.+')
+    fail_msg: >-
+      When pyproject_install_source is url, set pyproject_install_url to an http://,
+      https://, or file:// URL.
+    quiet: true

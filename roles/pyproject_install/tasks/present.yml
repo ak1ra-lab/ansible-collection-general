@@ -11,6 +11,7 @@
     name: "{{ pyproject_install_system_packages }}"
     state: present
 
+# Apply 0755 only on creation so existing parent directories keep their permissions.
 - name: "present | Inspect the virtual environment parent directory"
   ansible.builtin.stat:
     path: "{{ __pyproject_install_venv_parent_dir }}"
