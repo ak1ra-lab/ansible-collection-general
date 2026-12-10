@@ -23,7 +23,7 @@ argument_specs:
           - local
           - pypi
           - testpypi
-        default: local
+        default: pypi
         required: false
       pyproject_install_package_name:
         description: PyPI package name. Required. Also used to derive the default virtual environment path.

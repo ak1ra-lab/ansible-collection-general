@@ -3,7 +3,7 @@
 pyproject_install_state: present
 
 # str: install source - "local" | "pypi" | "testpypi"
-pyproject_install_source: local
+pyproject_install_source: pypi
 
 # str: PyPI package name (required); also used to derive the default venv path
 #      example: "restic-profile-cli", "sing-box-config"

@@ -10,7 +10,7 @@ The role supports three sources:
 
 - `local`: build a wheel on `localhost` with `uv build --wheel`, copy it to the
   target host, and install it with `pip`
-- `pypi`: install from the public PyPI index
+- `pypi`: install from the public PyPI index (default)
 - `testpypi`: install from TestPyPI with PyPI as an extra index
 
 ## Example Playbook
@@ -22,7 +22,6 @@ The role supports three sources:
   roles:
     - role: ak1ra_lab.general.pyproject_install
       vars:
-        pyproject_install_source: pypi
         pyproject_install_package_name: docutils
         pyproject_install_cli_executables:
           - rst2html

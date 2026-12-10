@@ -7,7 +7,6 @@
   gather_facts: true
   become: false
   vars:
-    pyproject_install_source: pypi
     # Pin the release that provides both console scripts used below;
     # rst2html is deprecated upstream and may disappear from later releases.
     pyproject_install_package_name: docutils==0.23.1
